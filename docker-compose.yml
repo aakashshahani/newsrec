@@ -1,0 +1,26 @@
+# Brings up the recommendation API and the Streamlit dashboard together.
+# Both read the trained artifacts (model bundle, FAISS index) and processed data from
+# bind mounts, so you train once on the host and serve from the containers.
+services:
+  api:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./artifacts:/app/artifacts:ro
+      - ./data/processed:/app/data/processed:ro
+
+  dashboard:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    command: >
+      streamlit run src/newsrec/dashboard/app.py
+      --server.port 8501 --server.address 0.0.0.0
+    ports:
+      - "8501:8501"
+    volumes:
+      - ./artifacts:/app/artifacts:ro
+      - ./data/processed:/app/data/processed:ro
