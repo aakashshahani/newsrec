@@ -1,0 +1,30 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      # The unit tests do not need the dataset or the heavy training deps (torch,
+      # faiss, sentence-transformers). Install only what the tests import so CI is
+      # fast and green on a fresh checkout. Tests that need trained artifacts skip
+      # themselves automatically.
+      - name: Install test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install numpy scipy pandas pyarrow pyyaml tqdm scikit-learn statsmodels pytest
+
+      - name: Run tests
+        run: pytest -q
