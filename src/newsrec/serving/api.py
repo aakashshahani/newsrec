@@ -1,0 +1,88 @@
+"""FastAPI app exposing the recommender.
+
+    POST /recommend   history -> ranked articles with reasons
+    GET  /health      liveness plus what's loaded
+    GET  /metrics     live p50/p95/p99 latency and cache stats
+
+The heavy objects (item vectors, FAISS index, metadata) load once at startup and are shared
+across requests. Run it with:  uvicorn newsrec.serving.api:app --port 8000
+"""
+from __future__ import annotations
+
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from pydantic import BaseModel, Field
+
+from newsrec.serving.service import RecommenderService
+
+_service: RecommenderService | None = None
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    global _service
+    _service = RecommenderService()
+    yield
+    _service = None
+
+
+app = FastAPI(title="NewsRec", version="0.1.0", lifespan=lifespan)
+
+
+class RecommendRequest(BaseModel):
+    history: list[str] = Field(default_factory=list, description="article ids the user has read, oldest first")
+    top_k: int = Field(10, ge=1, le=100)
+    user_id: str | None = None
+    use_cache: bool = True
+
+
+class RecommendationOut(BaseModel):
+    news_id: str
+    title: str
+    category: str
+    score: float
+    reason: str
+
+
+class RecommendOut(BaseModel):
+    items: list[RecommendationOut]
+    latency_ms: float
+    cold_start: bool
+    served_from_cache: bool
+
+
+def _svc() -> RecommenderService:
+    assert _service is not None, "service not initialised"
+    return _service
+
+
+@app.post("/recommend", response_model=RecommendOut)
+def recommend(req: RecommendRequest) -> RecommendOut:
+    resp = _svc().recommend(req.history, top_k=req.top_k, use_cache=req.use_cache)
+    return RecommendOut(
+        items=[RecommendationOut(**vars(it)) for it in resp.items],
+        latency_ms=resp.latency_ms,
+        cold_start=resp.cold_start,
+        served_from_cache=resp.served_from_cache,
+    )
+
+
+@app.get("/health")
+def health() -> dict:
+    svc = _svc()
+    return {
+        "status": "ok",
+        "articles_indexed": int(svc.ann.index.ntotal),
+        "embedding_dim": svc.ann.dim,
+    }
+
+
+@app.get("/metrics")
+def metrics() -> dict:
+    svc = _svc()
+    info = svc._recommend_cached.cache_info()
+    return {
+        "latency_ms": svc.latency_percentiles(),
+        "cache": {"hits": info.hits, "misses": info.misses, "size": info.currsize},
+    }
