@@ -1,0 +1,63 @@
+# Central config for NewsRec. Read via src/newsrec/config.py -> get_config().
+seed: 42
+
+data:
+  variant: small                 # MINDsmall (train + dev). "large" also supported.
+  raw_dir: data/raw
+  processed_dir: data/processed
+  # Microsoft's original Azure blob for MIND had public access revoked (HTTP 409),
+  # so we pull from the Hugging Face mirror maintained by the Recommenders team.
+  urls:
+    small:
+      train: https://huggingface.co/datasets/Recommenders/MIND/resolve/main/MINDsmall_train.zip
+      dev:   https://huggingface.co/datasets/Recommenders/MIND/resolve/main/MINDsmall_dev.zip
+    large:
+      train: https://huggingface.co/datasets/Recommenders/MIND/resolve/main/MINDlarge_train.zip
+      dev:   https://huggingface.co/datasets/Recommenders/MIND/resolve/main/MINDlarge_dev.zip
+      test:  https://huggingface.co/datasets/Recommenders/MIND/resolve/main/MINDlarge_test.zip
+
+artifacts_dir: artifacts
+
+features:
+  text_model: sentence-transformers/all-MiniLM-L6-v2   # 384-dim, fast, CPU-friendly
+  text_fields: [title, abstract]
+  embedding_dim: 384
+  batch_size: 256
+
+eval:
+  k_values: [5, 10]
+  metrics: [auc, mrr, ndcg]
+
+models:
+  svd:
+    n_factors: 100
+  als:
+    factors: 128
+    regularization: 0.01
+    iterations: 20
+    alpha: 40                     # confidence scaling for implicit feedback
+  two_tower:
+    embedding_dim: 64
+    hidden: [256, 128]
+    lr: 0.001
+    batch_size: 1024
+    epochs: 5
+    negatives: 4                  # in-batch / sampled negatives per positive
+  sasrec:
+    max_len: 50
+    embedding_dim: 64
+    n_blocks: 2
+    n_heads: 2
+    dropout: 0.2
+    lr: 0.001
+    batch_size: 256
+    epochs: 5                      # CPU-friendly; raise on a GPU for a bit more quality
+
+serving:
+  ann:
+    index_type: hnsw              # faiss HNSW for low-latency ANN
+    hnsw_m: 32
+    top_k: 200                    # candidates retrieved before re-rank
+  api:
+    default_top_k: 10
+    cache_size: 10000
