@@ -9,6 +9,7 @@ pyyaml>=6.0
 
 # --- classical recsys ---
 implicit>=0.7.2          # ALS / BPR on implicit feedback
+lightgbm>=4.0            # LambdaRank re-ranker (two-stage retrieval + ranking)
 
 # --- neural models ---
 torch>=2.2               # two-tower + SASRec
@@ -32,3 +33,4 @@ matplotlib>=3.8
 
 # --- dev ---
 pytest>=8.0
+playwright>=1.40          # screenshots the Streamlit dashboard (run: playwright install chromium)
