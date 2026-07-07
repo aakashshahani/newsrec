@@ -27,7 +27,7 @@ def model_comparison(cfg, out):
     board = _load(cfg.paths.artifacts / "results.json")
     if not board:
         return
-    order = ["popularity", "svd", "als", "sasrec", "hybrid", "two_tower"]
+    order = ["popularity", "svd", "als", "sasrec", "reranker", "hybrid", "two_tower"]
     rows = [board[m] for m in order if m in board]
     names = [r["model"].replace("_", "-") for r in rows]
     aucs = [r["auc"] for r in rows]

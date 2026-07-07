@@ -49,6 +49,7 @@ The point is not one model, it is a ladder where each rung isolates one idea.
 | Two-tower + content | reads article text, cold-start native | 0.652 |
 | SASRec (sequential) | order and recency of the click stream | 0.553 |
 | Hybrid | blend of the above | 0.647 |
+| Re-ranker (two-stage) | retrieval score + freshness/popularity/context | 0.605 |
 
 The baselines sit within 0.004 AUC of each other. That is the finding, not a disappointment:
 with 88% cold users, SVD and ALS have no vector for most people and quietly fall back to
@@ -140,11 +141,34 @@ the logged data, network effects, and the fact that offline CTR is a proxy for t
 business actually cares about (long-term retention). Offline A/B narrows the field; it does not
 replace an online test.
 
-## 8. What I would do next
+## 8. The two-stage re-ranker, and a control experiment
 
-- Fine-tune the text encoder end to end on a GPU instead of freezing MiniLM.
-- Add a gradient-boosted or neural re-ranker on top of FAISS candidate generation.
-- Bring in recency and impression-frequency features explicitly (news decays in hours).
+Production feeds retrieve candidates and then re-rank them with a heavier, feature-rich model,
+so this adds that second stage: a LightGBM LambdaRank model over the two-tower score plus the
+signals the content tower cannot express (article freshness, popularity, and category fit). It
+reaches AUC 0.605, below the two-tower alone, and the interesting part is how I know why.
+
+I ran a control. A re-ranker trained on the retrieval score *only* reproduces the two-tower
+almost exactly (AUC 0.6521 vs 0.6523), because a single monotonic feature preserves the
+ordering. So the pipeline is sound and the regression comes entirely from adding the extra
+features, not from a bug. Two effects explain it. First, non-stationarity: news popularity
+counted on the training window is stale by the later dev window, so it is a misleading feature.
+Second, cold-start: 45% of dev articles have no popularity or age at all, and the ranker leans
+on those features (about 37% of its importance), so it degrades exactly where cold-start bites.
+The two-tower's content signal is time-invariant, which is why it survives the temporal gap.
+
+The lesson is not that re-ranking is wrong; it is the standard architecture and would be
+expected to help on a warmer, more stationary catalog. The lesson is that a control experiment
+is how you attribute a regression to a cause instead of guessing, and that a stale popularity
+feature is a genuine liability on fast-churning content. The two-tower ships alone; the
+re-ranker stays as the architecture and the ablation.
+
+## 9. What I would do next
+
+- Fine-tune the text encoder end to end on a GPU instead of freezing MiniLM (the largest
+  expected gain, deferred because it is impractical on CPU).
+- Replace stale total popularity with a causal recent-popularity feature (clicks in the last
+  few hours), which is the honest fix for the re-ranker's non-stationarity problem.
 - Replace the offline CTR proxy with a proper counterfactual estimator (IPS/doubly robust).
 - Move artifacts to a store with versioning and add a model registry, so the API can roll
   models forward and back.

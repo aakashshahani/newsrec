@@ -7,7 +7,7 @@
 [![CI](https://github.com/aakashshahani/newsrec/actions/workflows/ci.yml/badge.svg)](https://github.com/aakashshahani/newsrec/actions/workflows/ci.yml)
 [![Python 3.12](https://img.shields.io/badge/python-3.12-blue.svg)](https://www.python.org)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-![Tests](https://img.shields.io/badge/tests-14%20passing-brightgreen.svg)
+![Tests](https://img.shields.io/badge/tests-17%20passing-brightgreen.svg)
 
 An end-to-end news recommendation system built on the [MIND](https://msnews.github.io/) dataset (Microsoft News, ~50k users, ~65k articles, 156k impression logs). It runs the full lifecycle: data pipeline, offline evaluation, classical baselines, a content-based two-tower neural retriever, a sequential transformer, a hybrid, an A/B simulation, and a low-latency serving API with a FAISS index and a Streamlit dashboard.
 
@@ -27,6 +27,7 @@ Evaluated on all 73,152 MINDsmall dev impressions with MIND's official ranking m
 | **Two-tower + content** | **0.6523** | **0.3080** | **0.3358** | **0.4004** | **0.571** | **2.8 ms** |
 | SASRec (sequential) | 0.5533 | 0.2416 | 0.2572 | 0.3219 | 0.413 | |
 | Hybrid (blend) | 0.6470 | 0.3055 | 0.3323 | 0.3955 | 0.491 | |
+| Re-ranker (two-stage) | 0.6049 | 0.2987 | 0.3250 | 0.3808 | 0.422 | |
 
 AUC, MRR, and nDCG are computed per impression and averaged, which is how MIND is scored, so these numbers are comparable to published work rather than a private yardstick. The content two-tower beats the best classical baseline by **+0.124 AUC, about +23% relative**, and nearly doubles catalog coverage, while serving a recommendation end to end in under 3 ms at p99.
 
@@ -54,6 +55,15 @@ curl -s localhost:8000/recommend -H 'content-type: application/json' \
 #   "latency_ms": ..., "cold_start": false }
 ```
 
+## Dashboard
+
+The Streamlit dashboard picks a real dev user and shows what the retriever recommends next,
+with the reason behind each article and the live serving latency.
+
+<p align="center">
+  <img src="assets/dashboard.png" alt="NewsRec Streamlit dashboard showing recommendations with explanations" width="90%">
+</p>
+
 ## Architecture
 
 ```mermaid
@@ -80,7 +90,7 @@ flowchart TB
 
 ## Tech stack
 
-Python, PyTorch, sentence-transformers, scikit-learn, implicit (ALS), FAISS, NumPy, pandas, statsmodels, FastAPI, Streamlit, Docker, GitHub Actions, pyarrow, matplotlib.
+Python, PyTorch, sentence-transformers, scikit-learn, implicit (ALS), LightGBM, FAISS, NumPy, pandas, statsmodels, FastAPI, Streamlit, Docker, GitHub Actions, pyarrow, matplotlib.
 
 ## Project structure
 
@@ -97,7 +107,9 @@ newsrec/
                 two_tower.py                         P2  content retriever (the winner)
                 sasrec.py                            P3  content-based sequential transformer
                 hybrid.py                            P4  score blend
+                reranker.py                          P6  LightGBM two-stage re-ranker
     features/   text.py                              P2  sentence-transformer embeddings
+                ranking.py                           P6  freshness/popularity/context features
     serving/    ann.py, service.py, api.py           P5  FAISS index, service, FastAPI
     experiments/ab_test.py                           P4  A/B simulation with significance
     dashboard/  app.py                               P5  Streamlit demo
@@ -145,6 +157,14 @@ Two-tower lifts simulated CTR from **10.5% to 18.8%, a +80% relative lift** (abs
 
 The serving path is deliberately decoupled from training. It loads only the numpy bundle (item vectors plus the user-encoder weights) and the FAISS HNSW index, and imports neither torch nor sentence-transformers, so the Docker image stays small. A request pools the history into a query vector, retrieves candidates from the index by inner product, drops already-seen articles, and attaches a plain-language reason ("Because you read ..."). An LRU cache short-circuits repeat histories, and every request records latency for live p50/p95/p99. A cold-start request with no history falls back to broadly typical articles rather than failing.
 
+### P6. Two-stage re-ranking, and a controlled negative result
+
+Production feeds retrieve candidates and then re-rank them with a heavier, feature-rich model. This builds that second stage: a LightGBM LambdaRank model over the two-tower retrieval score plus the signals the content tower cannot express, article freshness, popularity, and category fit. On MIND it lands at AUC 0.605, below the two-tower alone, and the reason is worth more than the number.
+
+A control settles it. A re-ranker trained on the retrieval score *only* reproduces the two-tower almost exactly (AUC 0.6521 vs 0.6523), so the pipeline is sound; the drop comes entirely from adding the popularity and freshness features. Two things explain it. News popularity is non-stationary, so popularity counted on the training window is stale by the later dev window, and 45% of dev articles are cold and have no popularity or age at all. The ranker leans on those features (about 37% of its importance) and regresses exactly where cold-start bites, while the two-tower's content signal is time-invariant and holds up across the gap.
+
+The takeaway is not that re-ranking is wrong, it is the standard architecture and would help on a warmer, more stationary catalog. The takeaway is that on fast-churning news, a stale popularity feature is a liability, and a control experiment is how you prove where a regression comes from instead of guessing. So the two-tower still ships alone, and the re-ranker stays as an architecture and an ablation.
+
 ## Running it
 
 ```bash
@@ -158,6 +178,7 @@ python scripts/train_baselines.py    # P1  popularity / SVD / ALS + eval
 python scripts/train_two_tower.py    # P2  train two-tower, build FAISS index, eval
 python scripts/train_sasrec.py       # P3  train sequential model, eval
 python scripts/eval_hybrid.py        # P4  blend + full-dev eval
+python scripts/train_reranker.py     # P6  two-stage LightGBM re-ranker + eval
 python scripts/run_ab_test.py        # P4  A/B simulation
 python scripts/benchmark_latency.py  # P5  serving latency
 python scripts/make_figures.py       # regenerate README figures
