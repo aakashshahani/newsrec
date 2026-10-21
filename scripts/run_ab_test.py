@@ -12,7 +12,6 @@ import _bootstrap  # noqa: F401
 from newsrec.config import get_config
 from newsrec.data.loader import read_processed
 from newsrec.experiments.ab_test import result_dict, run_ab_test
-from newsrec.features.text import load_news_features
 from newsrec.models.interactions import build_interactions
 from newsrec.models.popularity import PopularityRecommender
 from newsrec.models.two_tower import TwoTowerRecommender

@@ -26,7 +26,6 @@ from __future__ import annotations
 from collections import Counter
 
 import numpy as np
-import pandas as pd
 
 from newsrec.config import Config, get_config
 from newsrec.data.loader import read_processed

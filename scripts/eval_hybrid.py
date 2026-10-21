@@ -6,7 +6,6 @@ used for tuning is small and the effect of the choice is minor, but it is called
 for honesty.
 """
 import argparse
-import itertools
 
 import _bootstrap  # noqa: F401
 

@@ -9,7 +9,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass, asdict
 
-import numpy as np
 import pandas as pd
 
 from newsrec.config import Config, get_config
