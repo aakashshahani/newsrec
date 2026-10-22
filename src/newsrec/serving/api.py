@@ -81,8 +81,4 @@ def health() -> dict:
 @app.get("/metrics")
 def metrics() -> dict:
     svc = _svc()
-    info = svc._recommend_cached.cache_info()
-    return {
-        "latency_ms": svc.latency_percentiles(),
-        "cache": {"hits": info.hits, "misses": info.misses, "size": info.currsize},
-    }
+    return {"latency_ms": svc.latency_percentiles(), "cache": svc.cache_stats()}

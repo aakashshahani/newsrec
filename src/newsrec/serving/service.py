@@ -8,10 +8,10 @@ reason. Per-request latency is tracked so the API can report p50/p99.
 """
 from __future__ import annotations
 
+import threading
 import time
-from collections import deque
+from collections import OrderedDict, deque
 from dataclasses import dataclass
-from functools import lru_cache
 
 import numpy as np
 import pandas as pd
@@ -58,7 +58,18 @@ class RecommenderService:
         self.ann: AnnIndex = load_index(cfg)
         self.meta = _news_metadata(cfg)
         self._pop_default = self._popular_fallback()
+        self._init_runtime_state()
+
+    def _init_runtime_state(self) -> None:
         self._latencies: deque[float] = deque(maxlen=5000)
+        # LRU response cache keyed by (history, top_k). Hand-rolled rather than
+        # functools.lru_cache so a response can report whether it was actually a
+        # hit, and so the cache doesn't pin `self` through the method.
+        self._cache: OrderedDict[tuple[tuple[str, ...], int], RecommendResponse] = OrderedDict()
+        self._cache_max = 10000
+        self._cache_lock = threading.Lock()
+        self._hits = 0
+        self._misses = 0
 
     # -- cold-start fallback: most "central" articles by index popularity proxy ----
     def _popular_fallback(self) -> np.ndarray:
@@ -77,10 +88,6 @@ class RecommenderService:
         best_id = self.rec.news_ids[best]
         title = self.meta.get(best_id, ("an article you read", ""))[0]
         return f"Because you read: {title}"
-
-    @lru_cache(maxsize=10000)
-    def _recommend_cached(self, history: tuple[str, ...], top_k: int) -> RecommendResponse:
-        return self._recommend(history, top_k, from_cache=False)
 
     def _recommend(
         self, history: tuple[str, ...], top_k: int, from_cache: bool
@@ -108,12 +115,29 @@ class RecommenderService:
         return RecommendResponse(items, round(latency, 3), cold, from_cache)
 
     def recommend(self, history: list[str], top_k: int = 10, use_cache: bool = True) -> RecommendResponse:
-        key = tuple(history)
-        if use_cache:
-            resp = self._recommend_cached(key, top_k)
-            # report a fresh cache hit without mutating the cached object
+        history_key = tuple(history)
+        if not use_cache:
+            return self._recommend(history_key, top_k, from_cache=False)
+        key = (history_key, top_k)
+        with self._cache_lock:
+            resp = self._cache.get(key)
+            if resp is not None:
+                self._cache.move_to_end(key)
+                self._hits += 1
+        if resp is not None:
+            # a copy flagged as a hit; the cached object itself stays untouched
             return RecommendResponse(resp.items, resp.latency_ms, resp.cold_start, True)
-        return self._recommend(key, top_k, from_cache=False)
+        resp = self._recommend(history_key, top_k, from_cache=False)
+        with self._cache_lock:
+            self._misses += 1
+            self._cache[key] = resp
+            if len(self._cache) > self._cache_max:
+                self._cache.popitem(last=False)
+        return resp
+
+    def cache_stats(self) -> dict[str, int]:
+        with self._cache_lock:
+            return {"hits": self._hits, "misses": self._misses, "size": len(self._cache)}
 
     def latency_percentiles(self) -> dict[str, float]:
         if not self._latencies:
