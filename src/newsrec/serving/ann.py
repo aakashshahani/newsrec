@@ -23,13 +23,21 @@ class AnnIndex:
     dim: int
 
     def search(self, query: np.ndarray, top_k: int) -> tuple[np.ndarray, np.ndarray]:
-        """Return (article_ids, scores) for one or many query vectors."""
+        """Return (article_ids, scores) for one or many query vectors.
+
+        FAISS pads with id -1 when it finds fewer than ``top_k`` neighbours (k
+        above the index size, or HNSW running out of candidates). Indexing
+        ``news_ids`` with -1 would silently return the LAST article, so a single
+        query drops the padding; a batch keeps its shape and marks those slots
+        with an empty id and a -inf score.
+        """
         q = np.ascontiguousarray(query.reshape(-1, self.dim), dtype=np.float32)
         scores, idx = self.index.search(q, top_k)
-        ids = self.news_ids[idx]
+        valid = idx >= 0
         if query.ndim == 1:
-            return ids[0], scores[0]
-        return ids, scores
+            return self.news_ids[idx[0][valid[0]]], scores[0][valid[0]]
+        ids = np.where(valid, self.news_ids[np.where(valid, idx, 0)], "")
+        return ids, np.where(valid, scores, -np.inf)
 
 
 def build_index(

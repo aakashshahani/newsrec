@@ -68,3 +68,12 @@ def test_seen_articles_are_excluded():
     ids = [i.news_id for i in out.items]
     assert "N0" not in ids and "N1" not in ids
     assert len(ids) == 4
+
+
+def test_padded_ann_results_are_dropped():
+    # asking for more than the index holds makes FAISS pad with -1; those must
+    # not turn into the last article in the id table
+    svc = _service(n=3)
+    out = svc.recommend([], top_k=10, use_cache=False)
+    ids = [i.news_id for i in out.items]
+    assert len(ids) == len(set(ids)) == 3
