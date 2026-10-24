@@ -31,7 +31,10 @@ app = FastAPI(title="NewsRec", version="0.1.0", lifespan=lifespan)
 
 
 class RecommendRequest(BaseModel):
-    history: list[str] = Field(default_factory=list, description="article ids the user has read, oldest first")
+    # bounded: the service over-fetches by the history length and explains each
+    # result against every history item, so an unbounded list is unbounded work
+    history: list[str] = Field(default_factory=list, max_length=1000,
+                               description="article ids the user has read, oldest first")
     top_k: int = Field(10, ge=1, le=100)
     user_id: str | None = None
     use_cache: bool = True
