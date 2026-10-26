@@ -70,7 +70,11 @@ class LGBMReranker(Recommender):
     def feature_importance(self) -> dict[str, float]:
         imp = self.booster.feature_importances_
         total = float(imp.sum()) or 1.0
-        return {n: round(float(v) / total, 4) for n, v in zip(self.f.feature_names, imp)}
+        # with a column subset the booster only saw those columns, in that order
+        names = self.f.feature_names
+        if self.cols is not None:
+            names = [names[i] for i in self.cols]
+        return {n: round(float(v) / total, 4) for n, v in zip(names, imp)}
 
     def score(self, user_id, history, candidates) -> np.ndarray:
         X = self._select(self.f.compute(user_id, list(history), list(candidates)))
