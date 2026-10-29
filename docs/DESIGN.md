@@ -134,6 +134,9 @@ Choices that matter:
 - **Report significance, not just direction.** A two-proportion z-test, a 95% CI on the lift,
   and the sample size needed for 80% power. The power number is the difference between "we saw
   a bump" and "we can act on the bump."
+- **Analyze at the unit you randomized.** Impressions from one user are correlated, so the
+  impression-level z-test understates the variance. The module also reports a user-clustered
+  (delta-method) CI and p-value, which is the one to trust when users see many impressions.
 
 What this offline sim cannot capture, and what I would call out in the interview: novelty and
 primacy effects (a new model gets a temporary bump just for being different), position bias in

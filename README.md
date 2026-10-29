@@ -151,7 +151,7 @@ The hybrid z-scores each component per impression and takes a weighted sum, with
   <img src="assets/ab_ctr.png" alt="A/B replay: two-tower lifts click-through 80% over popularity" width="52%">
 </p>
 
-Two-tower lifts simulated CTR from **10.5% to 18.8%, a +80% relative lift** (absolute +8.4 points, 95% CI [+7.9, +8.9], z = 32.1, p ≈ 1e-225). Only **274 users per arm** would be needed to detect this at 80% power. The offline ranking win translates into a large, unambiguous CTR win.
+Two-tower lifts simulated CTR from **10.5% to 18.8%, a +80% relative lift** (absolute +8.4 points, 95% CI [+7.9, +8.9], z = 32.1, p ≈ 1e-225). Only **274 impressions per arm** would be needed to detect this at 80% power (treating impressions as independent; the module also reports a user-clustered CI and p-value, since users are the randomization unit). The offline ranking win translates into a large, unambiguous CTR win.
 
 ### P5. Serving
 
