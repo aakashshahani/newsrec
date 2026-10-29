@@ -55,3 +55,26 @@ def test_click_at_1_counts_top_ranked_hit():
     ]
     clicks, n = _click_at_1(rec, rows)
     assert (clicks, n) == (1, 2)
+
+
+def test_ab_clustered_ci_widens_for_repeat_users():
+    import pandas as pd
+
+    from newsrec.experiments.ab_test import run_ab_test
+
+    # identical strategies; users with very different click rates and many
+    # impressions each, so impressions within a user are strongly correlated
+    rng = np.random.default_rng(0)
+    rows = []
+    for u in range(400):
+        p = rng.beta(1, 3)
+        for _ in range(20):
+            hit = int(rng.random() < p)
+            rows.append({"user_id": f"U{u}", "history": [], "impression_news": ["a", "b"],
+                         "impression_labels": [hit, 1 - hit]})
+    rec = _Fixed({"a": 1.0, "b": 0.0})
+    r = run_ab_test(rec, rec, pd.DataFrame(rows))
+    naive = r.lift_ci95[1] - r.lift_ci95[0]
+    clustered = r.lift_ci95_clustered[1] - r.lift_ci95_clustered[0]
+    assert r.users_a + r.users_b == 400
+    assert clustered > 1.5 * naive
