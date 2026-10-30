@@ -18,7 +18,7 @@ import pandas as pd
 
 from newsrec.config import Config, get_config
 from newsrec.data.loader import read_processed
-from newsrec.models.two_tower import TwoTowerRecommender
+from newsrec.models.two_tower_scorer import TwoTowerScorer
 from newsrec.serving.ann import AnnIndex, load_index
 
 
@@ -52,7 +52,7 @@ class RecommenderService:
     def __init__(self, cfg: Config | None = None):
         cfg = cfg or get_config()
         self.cfg = cfg
-        self.rec = TwoTowerRecommender.from_bundle(
+        self.rec = TwoTowerScorer.from_bundle(
             cfg.paths.artifacts / "two_tower_bundle.npz"
         )
         self.ann: AnnIndex = load_index(cfg)

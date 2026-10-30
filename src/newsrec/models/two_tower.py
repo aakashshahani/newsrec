@@ -25,7 +25,7 @@ from torch.utils.data import DataLoader, Dataset
 
 from newsrec.config import Config, get_config
 from newsrec.features.text import NewsFeatures
-from newsrec.models.base import Recommender
+from newsrec.models.two_tower_scorer import TwoTowerScorer
 
 
 # --------------------------------------------------------------------------- model
@@ -200,15 +200,13 @@ def train_two_tower(
 
 # --------------------------------------------------------------------------- serve
 
-class TwoTowerRecommender(Recommender):
+class TwoTowerRecommender(TwoTowerScorer):
     """Wraps a trained model for eval and serving.
 
     Precomputes every item vector once (that matrix is also what the FAISS index is built
     from), and reimplements the user attention pooling in numpy so scoring an impression is
     a handful of small matmuls with no torch overhead.
     """
-
-    name = "two_tower"
 
     def __init__(self, model: TwoTowerModel, feat: NewsFeatures):
         self.news_ids = feat.news_ids
@@ -230,33 +228,3 @@ class TwoTowerRecommender(Recommender):
             news_ids=self.news_ids,
             Wp=self._Wp, bp=self._bp, q=self._q,
         )
-
-    @classmethod
-    def from_bundle(cls, path) -> "TwoTowerRecommender":
-        obj = cls.__new__(cls)
-        z = np.load(path, allow_pickle=True)
-        obj.item_vecs = z["item_vecs"].astype(np.float32)
-        obj.news_ids = z["news_ids"]
-        obj.id_index = {nid: i for i, nid in enumerate(obj.news_ids)}
-        obj._Wp, obj._bp, obj._q = z["Wp"], z["bp"], z["q"]
-        return obj
-
-    def _user_vector(self, history) -> np.ndarray:
-        rows = [self.id_index[n] for n in history if n in self.id_index]
-        if not rows:
-            return np.zeros(self.item_vecs.shape[1], dtype=np.float32)
-        h = self.item_vecs[rows]                                   # (L, d)
-        a = np.tanh(h @ self._Wp.T + self._bp) @ self._q           # (L,)
-        w = np.exp(a - a.max())
-        w /= w.sum()
-        return (w[:, None] * h).sum(axis=0)                        # (d,)
-
-    def score(self, user_id, history, candidates) -> np.ndarray:
-        u = self._user_vector(history)
-        rows = [self.id_index.get(c, -1) for c in candidates]
-        out = np.zeros(len(candidates), dtype=np.float32)
-        known = [i for i, r in enumerate(rows) if r >= 0]
-        if known:
-            mat = self.item_vecs[[rows[i] for i in known]]         # (k, d)
-            out[known] = mat @ u
-        return out

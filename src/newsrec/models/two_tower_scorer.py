@@ -1,0 +1,50 @@
+"""Torch-free two-tower scoring, for serving.
+
+The trained two-tower is exported as a numpy bundle: precomputed item vectors plus the
+user-attention parameters. This class loads that bundle and pools a history into a user
+vector with numpy alone, so the API and dashboard image never needs torch installed.
+``TwoTowerRecommender`` (in two_tower.py) extends it with construction from a live model.
+"""
+from __future__ import annotations
+
+import numpy as np
+
+from newsrec.models.base import Recommender
+
+
+class TwoTowerScorer(Recommender):
+    name = "two_tower"
+
+    item_vecs: np.ndarray
+    news_ids: np.ndarray
+    id_index: dict[str, int]
+
+    @classmethod
+    def from_bundle(cls, path) -> "TwoTowerScorer":
+        obj = cls.__new__(cls)
+        z = np.load(path, allow_pickle=True)
+        obj.item_vecs = z["item_vecs"].astype(np.float32)
+        obj.news_ids = z["news_ids"]
+        obj.id_index = {nid: i for i, nid in enumerate(obj.news_ids)}
+        obj._Wp, obj._bp, obj._q = z["Wp"], z["bp"], z["q"]
+        return obj
+
+    def _user_vector(self, history) -> np.ndarray:
+        rows = [self.id_index[n] for n in history if n in self.id_index]
+        if not rows:
+            return np.zeros(self.item_vecs.shape[1], dtype=np.float32)
+        h = self.item_vecs[rows]                                   # (L, d)
+        a = np.tanh(h @ self._Wp.T + self._bp) @ self._q           # (L,)
+        w = np.exp(a - a.max())
+        w /= w.sum()
+        return (w[:, None] * h).sum(axis=0)                        # (d,)
+
+    def score(self, user_id, history, candidates) -> np.ndarray:
+        u = self._user_vector(history)
+        rows = [self.id_index.get(c, -1) for c in candidates]
+        out = np.zeros(len(candidates), dtype=np.float32)
+        known = [i for i, r in enumerate(rows) if r >= 0]
+        if known:
+            mat = self.item_vecs[[rows[i] for i in known]]         # (k, d)
+            out[known] = mat @ u
+        return out
