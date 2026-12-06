@@ -27,7 +27,6 @@ from newsrec.config import Config, get_config
 from newsrec.features.text import NewsFeatures
 from newsrec.models.two_tower_scorer import TwoTowerScorer
 
-
 # --------------------------------------------------------------------------- model
 
 class AdditiveAttention(nn.Module):
@@ -140,7 +139,7 @@ def _build_samples(behaviors, feat: NewsFeatures, pad_idx: int) -> list[_Sample]
     for row in behaviors.itertuples(index=False):
         hist = np.array([idx[n] for n in row.history if n in idx], dtype=np.int64)
         pos, neg = [], []
-        for nid, lab in zip(row.impression_news, row.impression_labels):
+        for nid, lab in zip(row.impression_news, row.impression_labels, strict=True):
             j = idx.get(nid)
             if j is None:
                 continue
@@ -176,8 +175,7 @@ def train_two_tower(
     if verbose:
         print(f"  training samples: {len(samples):,}")
 
-    ds = ImpressionDataset(samples, model.pad_idx, cfg["models"]["sasrec"]["max_len"],
-                           p["negatives"], cfg.seed)
+    ds = ImpressionDataset(samples, model.pad_idx, p["max_history"], p["negatives"], cfg.seed)
     loader = DataLoader(ds, batch_size=p["batch_size"], shuffle=True, drop_last=True)
 
     opt = torch.optim.Adam(model.parameters(), lr=p["lr"])
@@ -222,9 +220,10 @@ class TwoTowerRecommender(TwoTowerScorer):
     # -- serving bundle: numpy-only, no torch needed to load ------------------
 
     def save_bundle(self, path) -> None:
+        # ids as a fixed-width string array, so loading never needs pickle
         np.savez(
             path,
             item_vecs=self.item_vecs,
-            news_ids=self.news_ids,
+            news_ids=np.asarray(self.news_ids, dtype=str),
             Wp=self._Wp, bp=self._bp, q=self._q,
         )

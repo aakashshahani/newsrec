@@ -18,7 +18,7 @@ from newsrec.config import Config, get_config
 
 @dataclass
 class AnnIndex:
-    index: "faiss.Index"          # noqa: F821
+    index: faiss.Index          # noqa: F821
     news_ids: np.ndarray          # row i in the index -> this article id
     dim: int
 
@@ -68,7 +68,7 @@ def save_index(ann: AnnIndex, cfg: Config | None = None) -> Path:
     cfg = cfg or get_config()
     idx_path, ids_path = _paths(cfg)
     faiss.write_index(ann.index, str(idx_path))
-    np.save(ids_path, ann.news_ids)
+    np.save(ids_path, np.asarray(ann.news_ids, dtype=str))
     return idx_path
 
 
@@ -78,5 +78,5 @@ def load_index(cfg: Config | None = None) -> AnnIndex:
     cfg = cfg or get_config()
     idx_path, ids_path = _paths(cfg)
     index = faiss.read_index(str(idx_path))
-    news_ids = np.load(ids_path, allow_pickle=True)
+    news_ids = np.load(ids_path, allow_pickle=False)
     return AnnIndex(index=index, news_ids=news_ids, dim=index.d)

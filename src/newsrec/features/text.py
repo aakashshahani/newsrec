@@ -7,8 +7,8 @@ article the collaborative models never saw still has text, so the item tower can
 Output (artifacts/news_features.npz):
     news_ids     (N,)        string article ids
     embeddings   (N, D)      float32 sentence embeddings
-    category_ids (N,)        int category index (shared vocab, 0 = unknown)
-    categories   (C,)        the category vocab, position = id
+    category_ids (N,)        int category index into ``categories``
+    categories   (C,)        the sorted category vocab, position = id
 """
 from __future__ import annotations
 
@@ -41,7 +41,7 @@ class NewsFeatures:
 
 def _all_news(cfg: Config) -> pd.DataFrame:
     """Union of train and dev news, deduped on news_id (dev has unseen articles)."""
-    frames = [read_processed(cfg, "news", s) for s in cfg.download_urls().keys()]
+    frames = [read_processed(cfg, "news", s) for s in cfg.download_urls()]
     news = pd.concat(frames, ignore_index=True).drop_duplicates("news_id")
     return news.reset_index(drop=True)
 
@@ -76,7 +76,7 @@ def build_news_features(cfg: Config | None = None, force: bool = False) -> Path:
 
     np.savez(
         out,
-        news_ids=news["news_id"].to_numpy(),
+        news_ids=news["news_id"].to_numpy(dtype=str),
         embeddings=emb,
         category_ids=category_ids,
         categories=categories,
@@ -90,7 +90,7 @@ def load_news_features(cfg: Config | None = None) -> NewsFeatures:
     path = cfg.paths.artifacts / "news_features.npz"
     if not path.exists():
         build_news_features(cfg)
-    z = np.load(path, allow_pickle=True)
+    z = np.load(path, allow_pickle=False)
     news_ids = z["news_ids"]
     id_index = {nid: i for i, nid in enumerate(news_ids)}
     return NewsFeatures(

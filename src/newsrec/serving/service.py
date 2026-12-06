@@ -40,7 +40,7 @@ class RecommendResponse:
 
 
 def _news_metadata(cfg: Config) -> dict[str, tuple[str, str]]:
-    frames = [read_processed(cfg, "news", s) for s in cfg.download_urls().keys()]
+    frames = [read_processed(cfg, "news", s) for s in cfg.download_urls()]
     news = pd.concat(frames, ignore_index=True).drop_duplicates("news_id")
     return {
         r.news_id: (r.title, r.category)
@@ -71,16 +71,18 @@ class RecommenderService:
         self._hits = 0
         self._misses = 0
 
-    # -- cold-start fallback: most "central" articles by index popularity proxy ----
+    # -- cold-start fallback: articles nearest the average article ------------------
     def _popular_fallback(self) -> np.ndarray:
-        # without history we retrieve near the mean item vector (broadly typical news)
+        # Without history there's nothing to personalize on, so query with the mean item
+        # vector: it retrieves broadly typical articles. This is a content prior, not a
+        # popularity count (popularity from the training window is stale by serving time).
         return self.rec.item_vecs.mean(axis=0)
 
     def _explain(self, art_id: str, history: tuple[str, ...]) -> str:
         rows = [self.rec.id_index[h] for h in history if h in self.rec.id_index]
         a = self.rec.id_index.get(art_id)
         if a is None or not rows:
-            return "Popular right now"
+            return "A broad pick to start with (no reading history yet)"
         av = self.rec.item_vecs[a]
         hv = self.rec.item_vecs[rows]
         sims = hv @ av / (np.linalg.norm(hv, axis=1) * np.linalg.norm(av) + 1e-8)
@@ -101,7 +103,7 @@ class RecommenderService:
         ids, scores = self.ann.search(query, top_k + len(usable) + 5)
         seen = set(history)
         items: list[Recommendation] = []
-        for nid, sc in zip(ids, scores):
+        for nid, sc in zip(ids, scores, strict=True):
             if nid in seen:
                 continue
             title, cat = self.meta.get(nid, (nid, "unknown"))
@@ -114,7 +116,9 @@ class RecommenderService:
         self._latencies.append(latency)
         return RecommendResponse(items, round(latency, 3), cold, from_cache)
 
-    def recommend(self, history: list[str], top_k: int = 10, use_cache: bool = True) -> RecommendResponse:
+    def recommend(
+        self, history: list[str], top_k: int = 10, use_cache: bool = True
+    ) -> RecommendResponse:
         history_key = tuple(history)
         if not use_cache:
             return self._recommend(history_key, top_k, from_cache=False)
