@@ -18,7 +18,7 @@ News is a deliberate choice, not a convenience. Articles are born and die within
 
 A news site has to decide which handful of articles to show each reader. The usual approach learns from who clicked what, but news has a twist: most of the articles worth showing today didn't exist last week, so there's no click history to learn from. NewsRec's main model reads instead. It turns each article's headline and summary into a vector of numbers that captures what it's about, turns each reader into a weighted average of what they've read, and recommends the articles that sit closest. A brand-new article still has words, so it still gets a fair chance. Everything is measured on Microsoft's public MIND dataset, with the same scoring the research papers use.
 
-Two ideas run through the whole project. The first is that cold-start is solved by reading content, not by memorizing ids: the model represents an article by its text so a brand-new article still gets a vector, which is what lets it beat the baselines and serve retrieval from a static index. The second is honest reporting: the sequential model and the hybrid are included with their real numbers even though neither beats the two-tower, because knowing when not to ship added complexity is part of the work.
+Two ideas run through the whole project. The first is that cold-start is solved by reading content, not by memorizing ids: the model represents an article by its text so a brand-new article still gets a vector, which is what lets it beat the baselines and serve retrieval from a static index. The second: the sequential model and the hybrid are included with their real numbers even though neither beats the two-tower, because knowing when not to ship added complexity is part of the work.
 
 ## Results
 
@@ -152,11 +152,11 @@ Every article is embedded once with a sentence-transformer (title + abstract) ov
 
 ### P3. The sequential model (content-based SASRec)
 
-A causal transformer runs over the content vectors of a user's click sequence and predicts the next article. Feeding it content rather than item-id embeddings keeps it cold-start robust, unlike textbook SASRec. It reaches AUC 0.553, above every classical baseline but below the two-tower. The honest reason is objective mismatch: it trains on next-item prediction against random negatives, which is easier and less aligned with the impression-ranking eval than the two-tower's in-slate negatives. Sequence order helps, but not enough to overcome that here.
+A causal transformer runs over the content vectors of a user's click sequence and predicts the next article. Feeding it content rather than item-id embeddings keeps it cold-start robust, unlike textbook SASRec. It reaches AUC 0.553, above every classical baseline but below the two-tower. The reason is objective mismatch: it trains on next-item prediction against random negatives, which is easier and less aligned with the impression-ranking eval than the two-tower's in-slate negatives. Sequence order helps, but not enough to overcome that here.
 
 ### P4. Hybrid and A/B simulation
 
-The hybrid z-scores each component per impression and takes a weighted sum. MIND hides its test labels, so the weights have to be tuned on dev; to keep that honest, dev users are split by a hash of their id, the weights are chosen on 10% of them, and the hybrid is scored on the other 90%. It reaches AUC 0.647 there, against 0.653 for the two-tower on the same impressions, so it does not beat the two-tower alone: on cold-start news the content signal is so dominant that blending in weaker collaborative and sequential scores adds noise, not lift. So the shipped model is the two-tower on its own. The A/B module then asks whether the offline win shows up as click-through. It randomizes users into arms, replays click@1 on the logged slates, and reports significance properly.
+The hybrid z-scores each component per impression and takes a weighted sum. MIND hides its test labels, so the weights have to be tuned on dev; so the weights are never scored on the users they were tuned on, dev users are split by a hash of their id, the weights are chosen on 10% of them, and the hybrid is scored on the other 90%. It reaches AUC 0.647 there, against 0.653 for the two-tower on the same impressions, so it does not beat the two-tower alone: on cold-start news the content signal is so dominant that blending in weaker collaborative and sequential scores adds noise, not lift. So the shipped model is the two-tower on its own. The A/B module then asks whether the offline win shows up as click-through. It randomizes users into arms, replays click@1 on the logged slates, and reports significance properly.
 
 <p align="center">
   <img src="assets/ab_ctr.png" alt="A/B replay: two-tower lifts click-through 80% over popularity" width="52%">
@@ -183,7 +183,7 @@ The fix is point-in-time features: every count uses only impressions strictly be
 | Point-in-time, live counts including earlier test-day clicks | 0.6509 | −0.0015 [−0.0025, −0.0004] |
 | Retrieval score only (control) | 0.6521 | −0.0002 [−0.0006, +0.0002] |
 
-The whole regression was the leak. Fixed, the re-ranker ties the two-tower on AUC and edges it on MRR, nDCG and catalog coverage (61% vs 57%). A tie doesn't pay for a second model, a feature pipeline and another training job, so the two-tower still ships alone. The lesson I'd tell an interviewer: a control tells you *where* a regression lives, not *why*, and I stopped one step early.
+The whole regression was the leak. Fixed, the re-ranker ties the two-tower on AUC and edges it on MRR, nDCG and catalog coverage (61% vs 57%). A tie doesn't pay for a second model, a feature pipeline and another training job, so the two-tower still ships alone. Lesson: a control shows *where* a regression is, not *why*, and I stopped one step early.
 
 ## Running it
 
@@ -246,11 +246,11 @@ CI runs ruff, the tests and `pip-audit` against pinned requirements, then builds
 
 ## Beyond news
 
-The hard part here is not news, it is the cold-start, content-heavy, fast-churning shape of the problem, and that shape is everywhere feeds and catalogs change quickly. Short-video and reels ranking, marketplace and listings search, music and podcast discovery, and any store adding new products daily all face the same core issue: the id-based collaborative model that works in a textbook cannot score the item that appeared a minute ago. The machinery transfers directly: content towers for cold-start, ANN retrieval for latency, sequential models for order, and an A/B protocol that reports significance rather than a vibe.
+The same problem appears wherever items are new and change quickly: short-video ranking, marketplace listings, music and podcast discovery, and stores that add products daily. An id-based collaborative model cannot score an item that appeared a minute ago. The same parts apply: content towers for cold start, approximate nearest-neighbour retrieval for latency, sequential models for order, and an A/B protocol that reports significance.
 
 ## Documentation
 
-[`docs/DESIGN.md`](docs/DESIGN.md) covers the design decisions and tradeoffs behind each phase, written as interview material.
+[`docs/DESIGN.md`](docs/DESIGN.md) covers the design decisions and tradeoffs behind each phase.
 
 ## License
 
