@@ -33,12 +33,14 @@ def model_comparison(cfg, out):
     colors = [ACCENT if r["model"] == "two_tower" else MUTED for r in rows]
 
     fig, ax = plt.subplots(figsize=(8, 4.2))
-    bars = ax.bar(names, aucs, color=colors, edgecolor=INK, linewidth=0.6)
+    # bars grow from 0.5 (a coin flip), so their length is the gain over random
+    gains = [a - 0.5 for a in aucs]
+    bars = ax.bar(names, gains, bottom=0.5, color=colors, edgecolor=INK, linewidth=0.6)
     ax.axhline(0.5, color="#c0392b", lw=1, ls="--", label="random (AUC 0.5)")
     for b, a in zip(bars, aucs, strict=True):
         ax.text(b.get_x() + b.get_width() / 2, a + 0.004, f"{a:.3f}",
                 ha="center", va="bottom", fontsize=10, color=INK)
-    ax.set_ylim(0.48, 0.70)
+    ax.set_ylim(0.5, 0.70)
     ax.set_ylabel("Dev AUC (higher is better)")
     ax.set_title("Content two-tower clears the ID-based baselines on MINDsmall")
     ax.legend(frameon=False, loc="upper left")
