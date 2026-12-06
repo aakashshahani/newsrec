@@ -6,7 +6,6 @@ assets/. Safe to re-run; regenerates whatever inputs are present.
 import json
 
 import _bootstrap  # noqa: F401
-
 import matplotlib
 
 matplotlib.use("Agg")
@@ -36,7 +35,7 @@ def model_comparison(cfg, out):
     fig, ax = plt.subplots(figsize=(8, 4.2))
     bars = ax.bar(names, aucs, color=colors, edgecolor=INK, linewidth=0.6)
     ax.axhline(0.5, color="#c0392b", lw=1, ls="--", label="random (AUC 0.5)")
-    for b, a in zip(bars, aucs):
+    for b, a in zip(bars, aucs, strict=True):
         ax.text(b.get_x() + b.get_width() / 2, a + 0.004, f"{a:.3f}",
                 ha="center", va="bottom", fontsize=10, color=INK)
     ax.set_ylim(0.48, 0.70)
@@ -59,7 +58,7 @@ def coldstart(cfg, out):
 
     fig, ax = plt.subplots(figsize=(6, 4))
     bars = ax.bar(labels, vals, color=[ACCENT, "#185a9d"], edgecolor=INK, linewidth=0.6)
-    for b, v in zip(bars, vals):
+    for b, v in zip(bars, vals, strict=True):
         ax.text(b.get_x() + b.get_width() / 2, v + 1.5, f"{v:.0f}%",
                 ha="center", va="bottom", fontsize=13, color=INK, fontweight="bold")
     ax.set_ylim(0, 100)
@@ -83,7 +82,7 @@ def ab_ctr(cfg, out):
     names = ["Popularity\n(arm A)", "Two-tower\n(arm B)"]
     vals = [r["ctr_a"] * 100, r["ctr_b"] * 100]
     bars = ax.bar(names, vals, color=[MUTED, ACCENT], edgecolor=INK, linewidth=0.6)
-    for b, v in zip(bars, vals):
+    for b, v in zip(bars, vals, strict=True):
         ax.text(b.get_x() + b.get_width() / 2, v + 0.3, f"{v:.1f}%",
                 ha="center", va="bottom", fontsize=13, color=INK, fontweight="bold")
     ax.set_ylabel("Simulated click-through (click@1, %)")

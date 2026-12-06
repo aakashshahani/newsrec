@@ -7,7 +7,8 @@ MIND format (tab separated, no header):
 
   behaviors.tsv  impression_id, user_id, time, history, impressions
                    history      = space separated news_ids clicked before (may be empty)
-                   impressions  = space separated "newsID-label" (1 = clicked, 0 = shown, not clicked)
+                   impressions  = space separated "newsID-label"
+                                  (1 = clicked, 0 = shown, not clicked)
 
 We keep the columns we actually model on, parse history/impressions into list columns,
 and write one Parquet per table per split so downstream steps load in a fraction of a second.
@@ -81,7 +82,7 @@ def build_processed(cfg: Config | None = None, force: bool = False) -> dict[str,
     download_mind(cfg)
 
     written: dict[str, Path] = {}
-    for split in cfg.download_urls().keys():
+    for split in cfg.download_urls():
         for table, loader in (("news", load_news), ("behaviors", load_behaviors)):
             out = _processed_path(cfg, table, split)
             if out.exists() and not force:

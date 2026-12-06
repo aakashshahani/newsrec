@@ -12,7 +12,7 @@ and it makes the cold-start weakness of pure ID-based CF measurable instead of h
 """
 from __future__ import annotations
 
-from typing import Sequence
+from collections.abc import Sequence
 
 import numpy as np
 from sklearn.decomposition import TruncatedSVD
@@ -41,7 +41,7 @@ class _FactorRecommender(Recommender):
         self._i_index = data.i_index
         self._log_pop = np.log1p(data.item_popularity)
         self._pop_lookup = {
-            nid: float(p) for nid, p in zip(data.item_ids, self._log_pop)
+            nid: float(p) for nid, p in zip(data.item_ids, self._log_pop, strict=True)
         }
         self.user_factors: np.ndarray  # set by subclass fit()
         self.item_factors: np.ndarray

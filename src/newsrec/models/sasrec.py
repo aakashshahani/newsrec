@@ -23,7 +23,6 @@ from newsrec.config import Config, get_config
 from newsrec.features.text import NewsFeatures
 from newsrec.models.base import Recommender
 
-
 # --------------------------------------------------------------------------- model
 
 class SASRecBlock(nn.Module):
@@ -200,7 +199,8 @@ class SASRecRecommender(Recommender):
         self.id_index = feat.id_index
         self.max_len = model.max_len
         with torch.no_grad():
-            self.item_vecs = model.item_vec(torch.arange(len(feat.news_ids))).numpy().astype(np.float32)
+            all_idx = torch.arange(len(feat.news_ids))
+            self.item_vecs = model.item_vec(all_idx).numpy().astype(np.float32)
 
     def _query(self, history) -> np.ndarray:
         rows = [self.id_index[n] for n in history if n in self.id_index]

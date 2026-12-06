@@ -15,6 +15,10 @@ RUN pip install --no-cache-dir -r requirements-serve.txt
 COPY src ./src
 COPY config.yaml .
 
+# run as an unprivileged user: the server only reads its code and the mounted artifacts
+RUN useradd --create-home --uid 10001 newsrec
+USER newsrec
+
 # artifacts/ (model bundle + FAISS index + processed data) are provided at run time,
 # usually via a bind mount in docker-compose, so they are not baked into the image.
 EXPOSE 8000

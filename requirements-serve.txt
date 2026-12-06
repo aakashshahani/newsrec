@@ -1,16 +1,16 @@
-# Serving-only dependencies. Deliberately excludes torch and sentence-transformers:
-# item vectors are precomputed into a numpy bundle at training time, so the API and
-# dashboard need nothing heavier than numpy + faiss to answer requests. This keeps the
-# Docker image small and startup fast.
-numpy>=1.26,<2.1
-scipy>=1.11
-pandas>=2.1
-pyarrow>=15.0
-pyyaml>=6.0
-tqdm>=4.66             # imported by the data loader
-faiss-cpu>=1.8
-fastapi>=0.110
-uvicorn[standard]>=0.29
-pydantic>=2.6
-streamlit>=1.33
-plotly>=5.20
+# Serving-only dependencies, pinned for a reproducible image. Deliberately excludes torch
+# and sentence-transformers: item vectors are precomputed into a numpy bundle at training
+# time, so the API and dashboard need nothing heavier than numpy + faiss to answer requests.
+numpy==2.5.3
+scipy==1.17.1
+pandas==2.3.3
+pyarrow==24.0.0
+PyYAML==6.0.3
+tqdm==4.67.3             # imported by the data loader
+faiss-cpu==1.14.3
+fastapi==0.139.0
+uvicorn[standard]==0.50.2
+pydantic==2.13.4
+streamlit==1.68.0
+pillow==13.0.0           # streamlit pulls it in; 12.x has known CVEs
+plotly==6.8.0

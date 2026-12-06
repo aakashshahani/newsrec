@@ -8,7 +8,6 @@ Saves three artifacts:
 import argparse
 
 import _bootstrap  # noqa: F401
-
 import torch
 
 from newsrec.config import get_config

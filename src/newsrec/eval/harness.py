@@ -49,7 +49,7 @@ class EvalResult:
 def evaluate(
     rec: Recommender,
     behaviors_dev: pd.DataFrame,
-    k_values: list[int] = [5, 10],
+    k_values: tuple[int, ...] = (5, 10),
     coverage_k: int = 10,
     limit: int | None = None,
 ) -> EvalResult:

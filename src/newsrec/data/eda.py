@@ -7,7 +7,7 @@ train). Those numbers go straight into the README and DESIGN notes.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, asdict
+from dataclasses import asdict, dataclass
 
 import pandas as pd
 

@@ -44,7 +44,7 @@ def build_interactions(cfg: Config | None = None) -> InteractionData:
     for row in beh.itertuples(index=False):
         s = clicks.setdefault(row.user_id, set())
         s.update(row.history)
-        for nid, lab in zip(row.impression_news, row.impression_labels):
+        for nid, lab in zip(row.impression_news, row.impression_labels, strict=True):
             if lab == 1:
                 s.add(nid)
 

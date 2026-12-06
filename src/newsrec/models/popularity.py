@@ -7,7 +7,7 @@ an item id. Unseen items score at the floor (log(1) = 0).
 """
 from __future__ import annotations
 
-from typing import Sequence
+from collections.abc import Sequence
 
 import numpy as np
 
@@ -22,7 +22,7 @@ class PopularityRecommender(Recommender):
         # log-damp so a few viral articles don't dominate the scale
         self._pop = {
             nid: float(np.log1p(c))
-            for nid, c in zip(data.item_ids, data.item_popularity)
+            for nid, c in zip(data.item_ids, data.item_popularity, strict=True)
         }
 
     def score(

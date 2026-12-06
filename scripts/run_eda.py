@@ -1,8 +1,8 @@
 """Run EDA on the parsed MIND data, print it, and save a JSON artifact."""
 import json
+from dataclasses import asdict
 
 import _bootstrap  # noqa: F401
-from dataclasses import asdict
 
 from newsrec.config import get_config
 from newsrec.data.eda import run_eda

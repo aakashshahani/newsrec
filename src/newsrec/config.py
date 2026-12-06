@@ -27,7 +27,7 @@ class Paths:
     processed: Path
     artifacts: Path
 
-    def ensure(self) -> "Paths":
+    def ensure(self) -> Paths:
         for p in (self.raw, self.processed, self.artifacts):
             p.mkdir(parents=True, exist_ok=True)
         return self
@@ -72,6 +72,6 @@ class Config:
 @lru_cache(maxsize=1)
 def get_config(path: str | Path | None = None) -> Config:
     cfg_path = Path(path) if path else CONFIG_PATH
-    with open(cfg_path, "r", encoding="utf-8") as f:
+    with open(cfg_path, encoding="utf-8") as f:
         raw = yaml.safe_load(f)
     return Config(raw)

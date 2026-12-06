@@ -1,0 +1,17 @@
+# Exactly what CI installs: the test suite's imports, pinned, plus the linters. No torch,
+# sentence-transformers or LightGBM: the tests build a tiny synthetic model instead of
+# training one, and the API tests use a real FAISS index over it.
+numpy==2.5.3
+scipy==1.17.1
+pandas==2.3.3
+pyarrow==24.0.0
+PyYAML==6.0.3
+tqdm==4.67.3
+scikit-learn==1.8.0
+statsmodels==0.14.6
+faiss-cpu==1.14.3
+fastapi==0.139.0
+pydantic==2.13.4
+httpx==0.28.1
+pytest==9.1.1
+ruff==0.17.6
