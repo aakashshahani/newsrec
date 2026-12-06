@@ -1,12 +1,14 @@
 """Download and extract the MIND dataset.
 
-MIND ships as a set of public zip files on Azure blob storage. Each split
-(train/dev) unpacks into a folder containing behaviors.tsv and news.tsv (plus
-entity embedding files we don't use here). We download once, extract, and skip
-anything already present so re-runs are cheap.
+MIND ships as zip files (the original Azure blob revoked public access, so we use the
+Recommenders team's Hugging Face mirror). Each split (train/dev) unpacks into a folder
+containing behaviors.tsv and news.tsv (plus entity embedding files we don't use here). We
+download once, check the zip against a pinned SHA-256, extract, and skip anything already
+present so re-runs are cheap.
 """
 from __future__ import annotations
 
+import hashlib
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -48,6 +50,29 @@ def _download_one(url: str, dest_zip: Path) -> None:
         hook.close()
 
 
+def _sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def _verify(zip_path: Path, expected: str | None) -> None:
+    """Fail on a zip that doesn't match its pinned hash (and delete it so a re-run
+    downloads it again). Variants without a pinned hash are only reported."""
+    actual = _sha256(zip_path)
+    if expected is None:
+        print(f"  no pinned sha256 for {zip_path.name}: {actual}")
+        return
+    if actual != expected:
+        zip_path.unlink()
+        raise RuntimeError(
+            f"{zip_path.name}: sha256 {actual} does not match the pinned {expected}; "
+            "deleted it, re-run to download again"
+        )
+
+
 def _extract_one(zip_path: Path, out_dir: Path) -> None:
     # a fully extracted split always has behaviors.tsv + news.tsv
     if (out_dir / "behaviors.tsv").exists() and (out_dir / "news.tsv").exists():
@@ -69,6 +94,7 @@ def download_mind(cfg: Config | None = None) -> dict[str, Path]:
     cfg.paths.ensure()
     variant = cfg.variant
     urls = cfg.download_urls()
+    hashes = cfg["data"].get("sha256", {}).get(variant, {})
 
     out: dict[str, Path] = {}
     for split, url in urls.items():
@@ -76,6 +102,8 @@ def download_mind(cfg: Config | None = None) -> dict[str, Path]:
         zip_path = cfg.paths.raw / f"MIND{variant}_{split}.zip"
         split_dir = cfg.paths.raw / f"MIND{variant}_{split}"
         _download_one(url, zip_path)
+        if not (split_dir / "behaviors.tsv").exists():
+            _verify(zip_path, hashes.get(split))
         _extract_one(zip_path, split_dir)
         out[split] = split_dir
     return out

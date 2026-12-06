@@ -15,6 +15,12 @@ data:
       train: https://huggingface.co/datasets/Recommenders/MIND/resolve/main/MINDlarge_train.zip
       dev:   https://huggingface.co/datasets/Recommenders/MIND/resolve/main/MINDlarge_dev.zip
       test:  https://huggingface.co/datasets/Recommenders/MIND/resolve/main/MINDlarge_test.zip
+  # SHA-256 of each zip, checked before extracting, so a mirror that changes or serves a
+  # truncated file fails loudly instead of quietly changing every number downstream.
+  sha256:
+    small:
+      train: 6ef97a271580b98ccfc4301ada55cc639423cb0576a78b8dcfcf74a4dbcc3194
+      dev:   d6ce515dcaa6b6d47ddf0a326eebc8a31b84735ae410285c9882ca2a06eec669
 
 artifacts_dir: artifacts
 
@@ -42,7 +48,8 @@ models:
     lr: 0.001
     batch_size: 1024
     epochs: 5
-    negatives: 4                  # in-batch / sampled negatives per positive
+    negatives: 4                  # sampled non-clicked articles from the same impression
+    max_history: 50               # most recent clicks the user tower attends over
   sasrec:
     max_len: 50
     embedding_dim: 64
