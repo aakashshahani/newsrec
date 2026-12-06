@@ -29,14 +29,14 @@ Evaluated on all 73,152 MINDsmall dev impressions with MIND's official ranking m
 | Popularity | 0.5254 | 0.2285 | 0.2343 | 0.2991 | 0.374 | |
 | SVD (matrix factorization) | 0.5280 | 0.2306 | 0.2371 | 0.3013 | 0.387 | |
 | ALS (implicit feedback) | 0.5287 | 0.2311 | 0.2379 | 0.3019 | 0.397 | |
-| **Two-tower + content** | **0.6523** | **0.3080** | **0.3358** | **0.4004** | **0.571** | **2.8 ms** |
+| **Two-tower + content** | **0.6523** | **0.3080** | **0.3358** | **0.4004** | **0.571** | **1.2 ms** |
 | SASRec (sequential) | 0.5533 | 0.2416 | 0.2572 | 0.3219 | 0.413 | |
 | Hybrid (blend)* | 0.6474 | 0.3063 | 0.3331 | 0.3962 | 0.484 | |
 | Re-ranker (two-stage) | 0.6534 | 0.3109 | 0.3401 | 0.4038 | 0.609 | |
 
 \* The hybrid's blend weights are tuned on 10% of dev users, so it's scored on the other 90% (65,744 impressions), where the two-tower gets 0.6525. The re-ranker ties the two-tower: +0.0010 AUC, 95% interval −0.0001 to +0.0022 when resampling users. Its first version scored 0.6049 because of a label leak, see P6.
 
-AUC, MRR, and nDCG are computed per impression and averaged, which is how MIND is scored, so these numbers are comparable to published work rather than a private yardstick. The content two-tower beats the best classical baseline by **+0.124 AUC, about +23% relative**, and nearly doubles catalog coverage, while serving a recommendation end to end in under 3 ms at p99.
+AUC, MRR, and nDCG are computed per impression and averaged, which is how MIND is scored, so these numbers are comparable to published work rather than a private yardstick. The content two-tower beats the best classical baseline by **+0.124 AUC, about +23% relative**, and nearly doubles catalog coverage, while serving a recommendation in about 1.2 ms at p99.
 
 <p align="center">
   <img src="assets/model_comparison.png" alt="Two-tower AUC clears the ID-based baselines" width="70%">
@@ -221,7 +221,7 @@ docker compose up --build                                    # both in container
 
 ## Serving latency
 
-Measured inside the service, one request at a time (the number that matters for a feed budget), over 3,000 distinct users with the cache off: **p50 0.36 ms, p95 0.62 ms, p99 1.3 ms**. HTTP and JSON add their own overhead on top. This is candidate generation done the production way, pooling a query vector and retrieving from an approximate-nearest-neighbor index, rather than scoring the whole catalog per request. HNSW is approximate, but at this catalog size it is effectively exact; the knob to trade recall for latency (`ef_search`) is set in `config.yaml` and applied when the index loads. Because item vectors are precomputed, the serving process never touches a neural network at request time, which is why the latency is a couple of milliseconds instead of tens.
+Measured inside the service, one request at a time (the number that matters for a feed budget), over 3,000 distinct users with the cache off: **p50 0.35 ms, p95 0.60 ms, p99 1.2 ms**. HTTP and JSON add their own overhead on top. This is candidate generation done the production way, pooling a query vector and retrieving from an approximate-nearest-neighbor index, rather than scoring the whole catalog per request. HNSW is approximate: at the configured `ef_search` of 64 it returns 97.3% of the exact top 10 for the same users (the benchmark measures this too), and raising it to 128 reaches about 98%. That knob is set in `config.yaml` and applied when the index loads. To be fair to the alternative, an exact scan of all 65k vectors takes about 0.7 ms in numpy at this size; the index is there because the same design has to hold at millions of items. Because item vectors are precomputed, the serving process never touches a neural network at request time, which is why the latency is about a millisecond instead of tens.
 
 ## Scaling and next steps
 

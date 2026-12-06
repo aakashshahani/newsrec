@@ -1,9 +1,11 @@
-"""Measure real serving latency: many distinct users, cache off, report p50/p95/p99.
+"""Measure real serving latency: many distinct users, cache off, report p50/p95/p99,
+and how much of the exact top 10 the approximate (HNSW) index returns.
 
 Cache hits would flatter the numbers, so every request here uses a different dev user with
 caching disabled. This is the latency figure that goes in the README.
 """
 import argparse
+import json
 
 import _bootstrap  # noqa: F401
 import numpy as np
@@ -43,9 +45,17 @@ def main() -> None:
     print(f"p95  : {pct['p95']:.3f} ms")
     print(f"p99  : {pct['p99']:.3f} ms")
 
+    # HNSW is approximate: how much of the exact top 10 does it return for these users?
+    queries = np.stack([svc.rec._user_vector(list(h)) for h in beh["history"]]).astype(np.float32)
+    exact = np.argsort(-(queries @ svc.rec.item_vecs.T), axis=1)[:, :10]
+    _, found = svc.ann.index.search(queries, 10)
+    recall = float(np.mean([len(set(f) & set(e)) / 10 for f, e in zip(found, exact, strict=True)]))
+    print(f"recall@10 vs exact search at efSearch={svc.ann.index.hnsw.efSearch}: {recall:.3f}")
+
     out = cfg.paths.artifacts / "latency.json"
-    out.write_text(__import__("json").dumps({**pct, "mean": round(float(arr.mean()), 3),
-                                             "top_k": args.top_k}, indent=2))
+    out.write_text(json.dumps({**pct, "mean": round(float(arr.mean()), 3), "top_k": args.top_k,
+                               "ef_search": int(svc.ann.index.hnsw.efSearch),
+                               "recall_at_10": round(recall, 4)}, indent=2))
     print(f"saved -> {out}")
 
 
