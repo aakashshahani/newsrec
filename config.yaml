@@ -63,8 +63,9 @@ models:
 serving:
   ann:
     index_type: hnsw              # faiss HNSW for low-latency ANN
-    hnsw_m: 32
-    top_k: 200                    # candidates retrieved before re-rank
+    hnsw_m: 32                    # graph degree, fixed when the index is built
+    ef_construction: 200          # build-time search width (index quality)
+    ef_search: 64                 # query-time search width: the recall/latency knob
   api:
-    default_top_k: 10
-    cache_size: 10000
+    default_top_k: 10             # when a request doesn't say
+    cache_size: 10000             # LRU entries, keyed by (history, top_k)

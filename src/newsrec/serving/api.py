@@ -14,6 +14,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from pydantic import BaseModel, Field
 
+from newsrec.config import get_config
 from newsrec.serving.service import RecommenderService
 
 _service: RecommenderService | None = None
@@ -35,7 +36,7 @@ class RecommendRequest(BaseModel):
     # result against every history item, so an unbounded list is unbounded work
     history: list[str] = Field(default_factory=list, max_length=1000,
                                description="article ids the user has read, oldest first")
-    top_k: int = Field(10, ge=1, le=100)
+    top_k: int = Field(get_config()["serving"]["api"]["default_top_k"], ge=1, le=100)
     user_id: str | None = None
     use_cache: bool = True
 

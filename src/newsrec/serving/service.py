@@ -58,15 +58,15 @@ class RecommenderService:
         self.ann: AnnIndex = load_index(cfg)
         self.meta = _news_metadata(cfg)
         self._pop_default = self._popular_fallback()
-        self._init_runtime_state()
+        self._init_runtime_state(int(cfg["serving"]["api"]["cache_size"]))
 
-    def _init_runtime_state(self) -> None:
+    def _init_runtime_state(self, cache_size: int = 10000) -> None:
         self._latencies: deque[float] = deque(maxlen=5000)
         # LRU response cache keyed by (history, top_k). Hand-rolled rather than
         # functools.lru_cache so a response can report whether it was actually a
         # hit, and so the cache doesn't pin `self` through the method.
         self._cache: OrderedDict[tuple[tuple[str, ...], int], RecommendResponse] = OrderedDict()
-        self._cache_max = 10000
+        self._cache_max = cache_size
         self._cache_lock = threading.Lock()
         self._hits = 0
         self._misses = 0

@@ -44,7 +44,9 @@ def main() -> None:
     rec.save_bundle(cfg.paths.artifacts / "two_tower_bundle.npz")
 
     print("\nbuilding FAISS index over item vectors...")
-    ann = build_index(rec.item_vecs, rec.news_ids, hnsw_m=cfg["serving"]["ann"]["hnsw_m"])
+    a = cfg["serving"]["ann"]
+    ann = build_index(rec.item_vecs, rec.news_ids, hnsw_m=a["hnsw_m"],
+                      ef_construction=a["ef_construction"], ef_search=a["ef_search"])
     save_index(ann, cfg)
     print(f"  indexed {ann.index.ntotal:,} articles (dim={ann.dim})")
 

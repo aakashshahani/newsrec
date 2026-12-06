@@ -44,14 +44,16 @@ def build_index(
     item_vecs: np.ndarray,
     news_ids: np.ndarray,
     hnsw_m: int = 32,
+    ef_construction: int = 200,
+    ef_search: int = 64,
 ) -> AnnIndex:
     import faiss
 
     dim = item_vecs.shape[1]
     index = faiss.IndexHNSWFlat(dim, hnsw_m, faiss.METRIC_INNER_PRODUCT)
-    index.hnsw.efConstruction = 200
+    index.hnsw.efConstruction = ef_construction
     index.add(np.ascontiguousarray(item_vecs, dtype=np.float32))
-    index.hnsw.efSearch = 64
+    index.hnsw.efSearch = ef_search
     return AnnIndex(index=index, news_ids=np.asarray(news_ids), dim=dim)
 
 
@@ -78,5 +80,7 @@ def load_index(cfg: Config | None = None) -> AnnIndex:
     cfg = cfg or get_config()
     idx_path, ids_path = _paths(cfg)
     index = faiss.read_index(str(idx_path))
+    # efSearch is a query-time setting, so config changes apply without a rebuild
+    index.hnsw.efSearch = int(cfg["serving"]["ann"]["ef_search"])
     news_ids = np.load(ids_path, allow_pickle=False)
     return AnnIndex(index=index, news_ids=news_ids, dim=index.d)
