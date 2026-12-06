@@ -49,7 +49,7 @@ The point is not one model, it is a ladder where each rung isolates one idea.
 | Two-tower + content | reads article text, cold-start native | 0.652 |
 | SASRec (sequential) | order and recency of the click stream | 0.553 |
 | Hybrid | blend of the above | 0.647 |
-| Re-ranker (two-stage) | retrieval score + freshness/popularity/context | 0.605 |
+| Re-ranker (two-stage) | retrieval score + point-in-time popularity/freshness/context | 0.653 |
 
 The baselines sit within 0.004 AUC of each other. That is the finding, not a disappointment:
 with 88% cold users, SVD and ALS have no vector for most people and quietly fall back to
@@ -144,34 +144,57 @@ the logged data, network effects, and the fact that offline CTR is a proxy for t
 business actually cares about (long-term retention). Offline A/B narrows the field; it does not
 replace an online test.
 
-## 8. The two-stage re-ranker, and a control experiment
+## 8. The two-stage re-ranker, and the leak I shipped first
 
 Production feeds retrieve candidates and then re-rank them with a heavier, feature-rich model,
 so this adds that second stage: a LightGBM LambdaRank model over the two-tower score plus the
-signals the content tower cannot express (article freshness, popularity, and category fit). It
-reaches AUC 0.605, below the two-tower alone, and the interesting part is how I know why.
+signals the content tower cannot express (article popularity, freshness, and category fit).
 
-I ran a control. A re-ranker trained on the retrieval score *only* reproduces the two-tower
-almost exactly (AUC 0.6521 vs 0.6523), because a single monotonic feature preserves the
-ordering. So the pipeline is sound and the regression comes entirely from adding the extra
-features, not from a bug. Two effects explain it. First, non-stationarity: news popularity
-counted on the training window is stale by the later dev window, so it is a misleading feature.
-Second, cold-start: 45% of dev articles have no popularity or age at all, and the ranker leans
-on those features (about 37% of its importance), so it degrades exactly where cold-start bites.
-The two-tower's content signal is time-invariant, which is why it survives the temporal gap.
+The first version scored AUC 0.605, well below the two-tower alone. A control (a re-ranker on
+the retrieval score only) reproduced the two-tower almost exactly (0.6521 vs 0.6523), so the
+drop came from the added features. I explained it as non-stationarity: popularity counted on
+the training week is stale by the test day. That story was plausible and wrong.
 
-The lesson is not that re-ranking is wrong; it is the standard architecture and would be
-expected to help on a warmer, more stationary catalog. The lesson is that a control experiment
-is how you attribute a regression to a cause instead of guessing, and that a stale popularity
-feature is a genuine liability on fast-churning content. The two-tower ships alone; the
-re-ranker stays as the architecture and the ablation.
+The real cause was label leakage. Popularity and age were computed once over the whole
+training log and attached to every training row, so each row's click count included the very
+click it was learning to predict. In training, "popular" partly meant "clicked here", so the
+ranker learned to trust it far more than it deserved, and on the test day it couldn't be that
+good. (Popularity and age take about 37% of the leaky model's splits and 38% of the fixed
+one's: the fix didn't make the ranker use them less, it made them mean the same thing in
+training as at test time.) The fix is point-in-time features: every count uses only impressions strictly
+before the one being scored, and an article's age is measured at that impression's time
+(`features/point_in_time.py`, with tests that a row never sees its own click).
+
+The same model, retrained (`scripts/reranker_ablation.py`), with 95% intervals on the AUC
+difference from the two-tower from a bootstrap that resamples users:
+
+| Features | AUC | minus two-tower |
+|----------|-----|-----------------|
+| Leaky (original) | 0.6049 | -0.0474 [-0.0497, -0.0451] |
+| Point-in-time, counts frozen at the end of training | 0.6534 | +0.0010 [-0.0001, +0.0022] |
+| Point-in-time, live counts that include earlier test-day clicks | 0.6509 | -0.0015 [-0.0025, -0.0004] |
+| Retrieval score only (control) | 0.6521 | -0.0002 [-0.0006, +0.0002] |
+
+So the whole regression was the leak. Fixed, the re-ranker ties the two-tower on AUC, edges it
+on MRR (0.311 vs 0.308) and nDCG@10 (0.404 vs 0.400), and covers more of the catalog (61% vs
+57%). Live counters didn't help: the ranker learned what counts look like after up to six
+days of history, and a few hours into the test day they look different. A tie doesn't justify
+a second model, a feature pipeline and a training job, so the two-tower still ships alone.
+
+Two lessons, both worth more than the model. A control experiment tells you *where* a
+regression lives, not *why*; I stopped one step early and wrote a confident explanation.
+And any feature computed from the same log as the labels needs a point-in-time cut, or the
+offline number is fiction. One known gap remains: the two-tower scores its own training
+impressions when the ranker trains, so the ranker sees a retrieval score that is a little
+better in training than at test time. Training the ranker on a slice the retriever never saw
+would close it.
 
 ## 9. What I would do next
 
 - Fine-tune the text encoder end to end on a GPU instead of freezing MiniLM (the largest
   expected gain, deferred because it is impractical on CPU).
-- Replace stale total popularity with a causal recent-popularity feature (clicks in the last
-  few hours), which is the honest fix for the re-ranker's non-stationarity problem.
+- Train the re-ranker on impressions the retriever never trained on, so the retrieval score it
+  learns from is as noisy as it will be at serving time.
 - Replace the offline CTR proxy with a proper counterfactual estimator (IPS/doubly robust).
 - Move artifacts to a store with versioning and add a model registry, so the API can roll
   models forward and back.
