@@ -127,7 +127,7 @@ newsrec/
   tests/                      metrics, data, models, A/B, leakage, service, API on real FAISS
   site/                       the static demo (scripts/export_site_data.py builds its data)
   docker/Dockerfile, docker-compose.yml, Makefile
-  docs/DESIGN.md, docs/STUDY_GUIDE.md
+  docs/DESIGN.md
 ```
 
 ## Pipeline, phase by phase
