@@ -14,7 +14,7 @@ from newsrec.data.loader import read_processed
 from newsrec.experiments.ab_test import result_dict, run_ab_test
 from newsrec.models.interactions import build_interactions
 from newsrec.models.popularity import PopularityRecommender
-from newsrec.models.two_tower import TwoTowerRecommender
+from newsrec.models.two_tower_scorer import TwoTowerScorer
 
 
 def main() -> None:
@@ -28,7 +28,7 @@ def main() -> None:
     print("loading models...")
     data = build_interactions(cfg)
     popularity = PopularityRecommender(data)
-    two_tower = TwoTowerRecommender.from_bundle(cfg.paths.artifacts / "two_tower_bundle.npz")
+    two_tower = TwoTowerScorer.from_bundle(cfg.paths.artifacts / "two_tower_bundle.npz")
 
     comparisons = {
         "two_tower_vs_popularity": (popularity, two_tower),

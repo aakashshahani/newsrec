@@ -6,7 +6,6 @@ caching disabled. This is the latency figure that goes in the README.
 import argparse
 
 import _bootstrap  # noqa: F401
-
 import numpy as np
 
 from newsrec.config import get_config
@@ -16,7 +15,7 @@ from newsrec.serving.service import RecommenderService
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--n", type=int, default=2000, help="number of distinct requests")
+    ap.add_argument("--n", type=int, default=3000, help="number of distinct users")
     ap.add_argument("--top-k", type=int, default=10)
     args = ap.parse_args()
 
@@ -24,9 +23,9 @@ def main() -> None:
     svc = RecommenderService()
 
     beh = read_processed(cfg, "behaviors", "dev")
-    beh = beh[beh["history"].map(len) >= 3].sample(
-        min(args.n, len(beh)), random_state=cfg.seed
-    )
+    # one request per distinct user, so no two requests share a history
+    beh = beh[beh["history"].map(len) >= 3].drop_duplicates("user_id")
+    beh = beh.sample(min(args.n, len(beh)), random_state=cfg.seed)
 
     # warm up (jit caches, page-ins) then measure
     for row in beh.head(50).itertuples(index=False):
