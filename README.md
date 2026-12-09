@@ -29,7 +29,7 @@ Evaluated on all 73,152 MINDsmall dev impressions with MIND's official ranking m
 | Popularity | 0.5254 | 0.2285 | 0.2343 | 0.2991 | 0.374 | |
 | SVD (matrix factorization) | 0.5280 | 0.2306 | 0.2371 | 0.3013 | 0.387 | |
 | ALS (implicit feedback) | 0.5287 | 0.2311 | 0.2379 | 0.3019 | 0.397 | |
-| **Two-tower + content** | **0.6523** | **0.3080** | **0.3358** | **0.4004** | **0.571** | **1.2 ms** |
+| **Two-tower + content** | **0.6523** | **0.3080** | **0.3358** | **0.4004** | **0.571** | **1.25 ms** |
 | SASRec (sequential) | 0.5533 | 0.2416 | 0.2572 | 0.3219 | 0.413 | |
 | Hybrid (blend)* (90% hold-out, 65,744 impr.) | 0.6474 | 0.3063 | 0.3331 | 0.3962 | 0.484* | |
 | Re-ranker (two-stage) | 0.6534 | 0.3109 | 0.3401 | 0.4038 | 0.609 | |
@@ -38,7 +38,7 @@ Evaluated on all 73,152 MINDsmall dev impressions with MIND's official ranking m
 
 Coverage is the share of the articles shown on the dev day that reach at least one top-10. It is not a diversity or quality measure, and higher is not better by itself: a random ranker scores about 0.66 (measured on dev), more than any model here. AUC skips slates where every candidate was clicked, since AUC is undefined there; MRR and nDCG use every impression.
 
-AUC, MRR, and nDCG are computed per impression and averaged, which is how MIND is scored, so these numbers are comparable to published work rather than a private yardstick. The content two-tower beats the best classical baseline by **+0.124 AUC, about +23% relative**, and raises catalog coverage from 40% to 57% (ALS 0.397, two-tower 0.571), while serving a recommendation in about 1.2 ms at p99.
+AUC, MRR, and nDCG are computed per impression and averaged, which is how MIND is scored, so these numbers are comparable to published work rather than a private yardstick. The content two-tower beats the best classical baseline by **+0.124 AUC, about +23% relative**, and raises catalog coverage from 40% to 57% (ALS 0.397, two-tower 0.571), while serving a recommendation in about 1.25 ms at p99.
 
 <p align="center">
   <img src="assets/model_comparison.png" alt="Two-tower AUC clears the ID-based baselines" width="70%">
@@ -226,7 +226,17 @@ docker compose up --build                                    # both in container
 
 ## Serving latency
 
-Measured inside the service, one request at a time (the number that matters for a feed budget), over 3,000 distinct users with the cache off: **p50 0.35 ms, p95 0.60 ms, p99 1.2 ms**. HTTP and JSON add their own overhead on top. This is candidate generation done the production way, pooling a query vector and retrieving from an approximate-nearest-neighbor index, rather than scoring the whole catalog per request. HNSW is approximate: at the configured `ef_search` of 64 its recall@10 is 97.3%, meaning it returns 97.3% of the exact top 10 for the same users (the benchmark measures this too). That knob is set in `config.yaml` and applied when the index loads. At this size an exact scan of all 65k vectors would also be fast; the index is there because the same design has to hold at millions of items. Because item vectors are precomputed, the serving process never touches a neural network at request time, which is why the latency is about a millisecond instead of tens.
+Measured inside the service, one request at a time (the number that matters for a feed budget), over 3,000 distinct users with the cache off: **p50 0.36 ms, p95 0.61 ms, p99 1.25 ms** (on my laptop, a Ryzen with 16 threads; an earlier run gave 1.21 ms at p99). HTTP and JSON add their own overhead on top. This is candidate generation done the production way, pooling a query vector and retrieving from an approximate-nearest-neighbor index, rather than scoring the whole catalog per request. HNSW is approximate: at the configured `ef_search` of 64 its recall@10 is 97.3%, meaning it returns 97.3% of the exact top 10 for the same users. That knob is set in `config.yaml` and applied when the index loads. The benchmark also sweeps it and times an exact scan, one query at a time:
+
+| Search | recall@10 | time per query |
+|--------|-----------|----------------|
+| HNSW, ef_search 32 | 96.4% | 0.03 ms |
+| HNSW, ef_search 64 (configured) | 97.3% | 0.05 ms |
+| HNSW, ef_search 128 | 98.0% | 0.09 ms |
+| HNSW, ef_search 256 | 98.7% | 0.18 ms |
+| Exact numpy scan of all 65,238 vectors | 100% | 0.45 ms |
+
+`python scripts/benchmark_latency.py` reproduces these in under a minute and writes them, with the machine they ran on, to `artifacts/latency.json`. At this size the exact scan is fast enough too; the index is there because the same design has to hold at millions of items. Because item vectors are precomputed, the serving process never touches a neural network at request time, which is why the latency is about a millisecond instead of tens.
 
 ## Scaling and next steps
 
@@ -236,7 +246,7 @@ Planned next, in return order: fine-tune the text encoder end to end on a GPU in
 
 ## Testing and CI
 
-`pytest -q` runs 30 tests in a few seconds with no dataset: the metric definitions, impression parsing, the download hash check, the baselines' cold-start fallback, the hybrid's z-scoring, the A/B arm assignment and clustered variance, the point-in-time features (a row never sees its own click; frozen and live counts see exactly what they should), the service's cache and seen-article filtering, and the API end to end on a real FAISS index built over random vectors.
+`pytest -q` runs 59 tests in a few seconds with no dataset: the metric definitions (AUC checked against scikit-learn), impression parsing, the download hash check, the baselines' cold-start fallback, the hybrid's z-scoring, the A/B arm assignment and clustered variance, the point-in-time features (a row never sees its own click; frozen and live counts see exactly what they should), the service's cache and seen-article filtering, the API end to end on a real FAISS index built over random vectors, the site's JavaScript model against the Python scorer on the exported weights (needs node), and a check that the README and site don't repeat claims I had to correct.
 
 CI runs ruff, the tests and `pip-audit` against pinned requirements, then builds the serving image and checks it starts without torch. The image runs as an unprivileged user, and model files load with `allow_pickle=False`.
 

@@ -257,14 +257,46 @@
   }
  },
  "latency": {
-  "p50": 0.35,
-  "p95": 0.602,
-  "p99": 1.207,
+  "p50": 0.355,
+  "p95": 0.608,
+  "p99": 1.251,
   "n": 3000,
-  "mean": 0.392,
+  "mean": 0.397,
   "top_k": 10,
   "ef_search": 64,
-  "recall_at_10": 0.973
+  "recall_at_10": 0.973,
+  "ef_sweep": [
+   {
+    "ef_search": 32,
+    "recall_at_10": 0.9642,
+    "search_ms": 0.032
+   },
+   {
+    "ef_search": 64,
+    "recall_at_10": 0.973,
+    "search_ms": 0.0464
+   },
+   {
+    "ef_search": 128,
+    "recall_at_10": 0.9797,
+    "search_ms": 0.0878
+   },
+   {
+    "ef_search": 256,
+    "recall_at_10": 0.9871,
+    "search_ms": 0.175
+   }
+  ],
+  "exact_scan_ms": 0.4472,
+  "n_items": 65238,
+  "machine": {
+   "platform": "Windows-11-10.0.26300-SP0",
+   "processor": "AMD64 Family 25 Model 80 Stepping 0, AuthenticAMD",
+   "cpus": 16,
+   "python": "3.12.10",
+   "numpy": "2.5.3",
+   "faiss": "1.14.3"
+  }
  },
  "catalog": {
   "articles": 5369,
