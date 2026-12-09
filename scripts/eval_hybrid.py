@@ -36,7 +36,7 @@ def _load_sasrec(cfg, feat) -> SASRecRecommender:
         dim=p["embedding_dim"], max_len=p["max_len"],
         n_blocks=p["n_blocks"], n_heads=p["n_heads"], dropout=p["dropout"],
     )
-    model.load_state_dict(torch.load(cfg.paths.artifacts / "sasrec.pt"))
+    model.load_state_dict(torch.load(cfg.paths.artifacts / "sasrec.pt", weights_only=True))
     model.eval()
     return SASRecRecommender(model, feat)
 

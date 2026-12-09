@@ -74,7 +74,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&
 
 const menuCats = [...new Set(catalog.menu.map((i) => catalog.categories[i]))];
 document.getElementById("chips").innerHTML = ["all", ...menuCats].map((c) =>
-  `<button type="button" data-cat="${c}" aria-pressed="${c === "all"}">${c === "all" ? "All" : esc(section(c))}</button>`).join("");
+  `<button type="button" data-cat="${esc(c)}" aria-pressed="${c === "all"}">${c === "all" ? "All" : esc(section(c))}</button>`).join("");
 for (const b of document.querySelectorAll("#chips button")) {
   b.addEventListener("click", () => {
     state.filter = b.dataset.cat;
