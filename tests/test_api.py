@@ -86,6 +86,8 @@ def test_unknown_ids_count_as_cold(client):
     {"history": [], "top_k": 0},
     {"history": [], "top_k": 101},
     {"history": ["N1"] * 1001},
+    {"history": ["N" * 10_000]},          # one huge id would sit in the cache key
+    {"history": [], "user_id": "U" * 65},
 ])
 def test_rejects_out_of_bounds_requests(client, payload):
     assert client.post("/recommend", json=payload).status_code == 422

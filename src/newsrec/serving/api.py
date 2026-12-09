@@ -10,9 +10,10 @@ across requests. Run it with:  uvicorn newsrec.serving.api:app --port 8000
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+from typing import Annotated
 
 from fastapi import FastAPI
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
 
 from newsrec.config import get_config
 from newsrec.serving.service import RecommenderService
@@ -33,11 +34,13 @@ app = FastAPI(title="NewsRec", version="0.1.0", lifespan=lifespan)
 
 class RecommendRequest(BaseModel):
     # bounded: the service over-fetches by the history length and explains each
-    # result against every history item, so an unbounded list is unbounded work
-    history: list[str] = Field(default_factory=list, max_length=1000,
-                               description="article ids the user has read, oldest first")
+    # result against every history item, so an unbounded list is unbounded work. Ids are
+    # bounded too, because the whole history is the cache key (MIND ids look like N12345).
+    history: list[Annotated[str, StringConstraints(max_length=32)]] = Field(
+        default_factory=list, max_length=1000,
+        description="article ids the user has read, oldest first")
     top_k: int = Field(get_config()["serving"]["api"]["default_top_k"], ge=1, le=100)
-    user_id: str | None = None
+    user_id: str | None = Field(None, max_length=64)
     use_cache: bool = True
 
 
