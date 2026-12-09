@@ -171,7 +171,7 @@ In an offline replay of logged slates, the two-tower's top-1 pick is a logged cl
 
 ### P5. Serving
 
-The serving path is deliberately decoupled from training. It loads only the numpy bundle (item vectors plus the user-encoder weights) and the FAISS HNSW index, and imports neither torch nor sentence-transformers, so the Docker image stays small. A request pools the history into a query vector, retrieves candidates from the index by inner product, drops already-seen articles, and attaches a plain-language reason ("Because you read ..."). An LRU cache short-circuits repeat histories, and every request records latency for live p50/p95/p99. A cold-start request with no history falls back to broadly typical articles rather than failing.
+The serving path is deliberately decoupled from training. It loads only the numpy bundle (item vectors plus the user-encoder weights) and the FAISS HNSW index, and imports neither torch nor sentence-transformers, so the Docker image has no torch in it. A request pools the history into a query vector, retrieves candidates from the index by inner product, drops already-seen articles, and attaches a plain-language reason ("Because you read ..."). An LRU cache short-circuits repeat histories, and every request records latency for live p50/p95/p99. A cold-start request with no history falls back to broadly typical articles rather than failing.
 
 ### P6. Two-stage re-ranking, and the leak I found in it
 

@@ -1,0 +1,18 @@
+# The image needs only requirements-serve.txt, src/ and config.yaml. Data and artifacts are
+# bind-mounted at run time, so keep them (and everything else) out of the build context.
+.git
+.github
+.claude
+data
+artifacts
+site
+docs
+assets
+tests
+scripts
+**/__pycache__
+.pytest_cache
+.ruff_cache
+.venv
+venv
+*.egg-info
