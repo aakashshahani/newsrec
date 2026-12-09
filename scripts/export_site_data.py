@@ -20,7 +20,7 @@ import pandas as pd
 
 from newsrec.config import get_config
 from newsrec.data.loader import read_processed
-from newsrec.models.two_tower_scorer import TwoTowerScorer
+from newsrec.models.two_tower_scorer import TwoTowerScorer, top_k
 
 MENU_CATEGORIES = [
     "news", "sports", "finance", "lifestyle", "foodanddrink", "travel",
@@ -99,7 +99,8 @@ def main(out_dir: str = "site/data") -> None:
     history = [pool[i] for i in menu[:3]]
     u = scorer._user_vector(history)
     scores = vecs @ u
-    order = [i for i in np.argsort(-scores) if pool[i] not in history][:10]
+    # pool is sorted by id, so top_k's tie-break by index is a tie-break by id
+    order = top_k(scores, 10, skip=[pool.index(n) for n in history])
     check = {"history": history, "top10": [pool[i] for i in order],
              "scores": [round(float(scores[i]), 5) for i in order]}
     (out / "check.json").write_text(json.dumps(check, indent=1))

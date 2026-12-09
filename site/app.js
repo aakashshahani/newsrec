@@ -1,6 +1,7 @@
 // NewsRec in the browser: the trained two-tower's user encoder and item vectors, exported by
 // scripts/export_site_data.py, doing exactly what serving/service.py does, on one day's news.
 import * as d3 from "https://cdn.jsdelivr.net/npm/d3@7.9.0/+esm";
+import { makeModel } from "./model.js";
 
 const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const pct = (x, digits = 1) => `${(x * 100).toFixed(digits)}%`;
@@ -29,44 +30,12 @@ for (let i = 0; i < N; i++) {
 }
 
 // ------------------------------------------------------------------ the model
-// a_i = q . tanh(Wp h_i + bp); w = softmax(a); user = sum_i w_i h_i
-function userVector(rows) {
-  if (!rows.length) return { u: Float32Array.from(model.mean), w: [] };
-  const a = rows.map((r) => {
-    let s = 0;
-    for (let j = 0; j < D; j++) {
-      let p = model.bp[j];
-      for (let k = 0; k < D; k++) p += V[r * D + k] * model.Wp[j * D + k];
-      s += Math.tanh(p) * model.q[j];
-    }
-    return s;
-  });
-  const m = Math.max(...a);
-  const e = a.map((x) => Math.exp(x - m));
-  const z = e.reduce((x, y) => x + y, 0);
-  const w = e.map((x) => x / z);
-  const u = new Float32Array(D);
-  rows.forEach((r, i) => { for (let k = 0; k < D; k++) u[k] += w[i] * V[r * D + k]; });
-  return { u, w };
-}
+const { recommend: rank } = makeModel(model, V);
 
 function recommend(rows, k = 10) {
   const t0 = performance.now();
-  const { u, w } = userVector(rows);
-  const read = new Set(rows);
-  const scores = new Float32Array(N);
-  for (let i = 0; i < N; i++) {
-    let s = 0;
-    for (let j = 0; j < D; j++) s += V[i * D + j] * u[j];
-    scores[i] = s;
-  }
-  const top = [];
-  for (const i of d3.range(N).sort((x, y) => scores[y] - scores[x])) {
-    if (read.has(i)) continue;
-    top.push(i);
-    if (top.length === k) break;
-  }
-  return { top, scores, w, ms: performance.now() - t0 };
+  const r = rank(rows, k);
+  return { ...r, ms: performance.now() - t0 };
 }
 
 // "Because you read": the read article most similar to the recommendation (cosine)
@@ -81,13 +50,19 @@ function because(i, rows) {
   return best;
 }
 
-// The page's model must match the Python scorer: check.json holds its top 10 for a
-// fixed history. Exposed for the screenshot script, and logged with ?check.
+// The page's model must match the Python scorer: check.json holds its top 10 and scores for
+// a fixed history. CI runs the same comparison on many histories (tests/test_site_parity.py).
+// Exposed for the screenshot script, and logged with ?check.
 const check = await fetch("data/check.json").then((r) => r.json());
 const indexOf = new Map(catalog.ids.map((id, i) => [id, i]));
 window.newsrecCheck = () => {
-  const got = recommend(check.history.map((id) => indexOf.get(id))).top.map((i) => catalog.ids[i]);
-  return { ok: got.join() === check.top10.join(), got, expected: check.top10 };
+  const r = recommend(check.history.map((id) => indexOf.get(id)));
+  const got = r.top.map((i) => catalog.ids[i]);
+  const gotScores = r.top.map((i) => r.scores[i]);
+  // scores must agree at every rank; ids only where the scores aren't tied
+  const ok = gotScores.every((s, j) => Math.abs(s - check.scores[j]) < 1e-4 &&
+    (got[j] === check.top10[j] || Math.abs(r.scores[indexOf.get(check.top10[j])] - s) < 1e-4));
+  return { ok, got, expected: check.top10 };
 };
 if (new URLSearchParams(location.search).has("check")) console.log("model check", window.newsrecCheck());
 

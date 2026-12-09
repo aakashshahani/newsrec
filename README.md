@@ -8,7 +8,7 @@
 [![Python 3.12](https://img.shields.io/badge/python-3.12-blue.svg)](https://www.python.org)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-**[Try it: newsrec.vercel.app](https://newsrec.vercel.app)**. Click a few headlines and the trained model ranks a real day of Microsoft News for you, in your browser. Its output there was spot-checked against the Python model's on a fixed reading history.
+**[Try it: newsrec.vercel.app](https://newsrec.vercel.app)**. Click a few headlines and the trained model ranks a real day of Microsoft News for you, in your browser. Its rankings are checked against the Python model's in CI, on random, long and empty reading histories.
 
 An end-to-end news recommendation system built on the [MIND](https://msnews.github.io/) dataset (Microsoft News, MINDsmall: about 50k users per split, 65k articles, 157k training and 73k dev impressions). It runs the full lifecycle: data pipeline, offline evaluation, classical baselines, a content-based two-tower neural retriever, a sequential transformer, a hybrid, an A/B simulation, and a low-latency serving API with a FAISS index and a Streamlit dashboard.
 

@@ -12,6 +12,14 @@ import numpy as np
 from newsrec.models.base import Recommender
 
 
+def top_k(scores: np.ndarray, k: int, skip=()) -> list[int]:
+    """Indices of the k highest scores, leaving out ``skip``. Equal scores go to the lower
+    index, so the order is deterministic (the site's JavaScript breaks ties the same way)."""
+    skip = set(skip)
+    order = np.argsort(-np.asarray(scores), kind="stable")
+    return [int(i) for i in order if int(i) not in skip][:k]
+
+
 class TwoTowerScorer(Recommender):
     name = "two_tower"
 
