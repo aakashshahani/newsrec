@@ -7,7 +7,7 @@ Score:       dot(user, item).
 Because the item tower reads content, it produces a vector for any article, including one
 that never appeared in training. That is the whole reason this beats SVD/ALS on MIND. It
 also means item vectors can be precomputed once and dropped into a FAISS index for
-sub-millisecond retrieval, which the serving layer relies on.
+retrieval in about a millisecond, which the serving layer relies on.
 
 Training follows the standard news-recommendation recipe: for each clicked article, sample
 a few non-clicked articles from the same impression and train the positive to win a softmax

@@ -87,8 +87,8 @@ def ab_ctr(cfg, out):
     for b, v in zip(bars, vals, strict=True):
         ax.text(b.get_x() + b.get_width() / 2, v + 0.3, f"{v:.1f}%",
                 ha="center", va="bottom", fontsize=13, color=INK, fontweight="bold")
-    ax.set_ylabel("Simulated click-through (click@1, %)")
-    ax.set_title(f"A/B replay: two-tower lifts CTR {r['rel_lift_pct']:+.0f}%")
+    ax.set_ylabel("Top pick was a logged click (click@1, %)")
+    ax.set_title(f"Offline replay: click@1 {r['abs_lift'] * 100:+.1f} points vs popularity")
     ax.spines[["top", "right"]].set_visible(False)
     fig.tight_layout()
     fig.savefig(out, dpi=140)

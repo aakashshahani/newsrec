@@ -1,7 +1,8 @@
-"""Simulate an A/B test: does the two-tower actually lift click-through over popularity?
+"""Simulate an A/B test: is the two-tower's top pick a logged click more often?
 
-Loads the trained models, splits dev users into arms, replays click@1 CTR under each
-strategy, and reports the lift with a significance test and a power-based sample size.
+Loads the trained models, splits dev users into arms, replays click@1 under each
+strategy (the share of impressions whose top-ranked shown candidate was clicked), and reports
+the lift with a significance test.
 Saves artifacts/ab_results.json for the dashboard.
 """
 import argparse

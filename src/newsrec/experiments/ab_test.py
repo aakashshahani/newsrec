@@ -11,10 +11,10 @@ Design choices that matter, and that an interviewer will ask about:
   user really clicked. Because we only ever re-rank the logged candidate set, this is an
   honest counterfactual estimate rather than a fantasy about items that were never shown.
 
-* We report not just which CTR is higher but whether the gap is real: a two-proportion
-  z-test, a 95% confidence interval on the lift, and the sample size that would be needed
-  to detect the observed effect at 80% power. That last number is the difference between
-  "we saw a bump" and "we can trust the bump."
+* We report not just which click@1 rate is higher but whether the gap is real: a
+  two-proportion z-test and a 95% confidence interval on the lift. The sample size for 80%
+  power is computed from the observed effect, so it adds nothing beyond the interval.
+  (The ``ctr_*`` fields hold click@1 on logged slates, not a live click-through rate.)
 
 * Because the user is the randomization unit, a user's impressions are not independent
   draws, and the plain z-test above (which counts impressions) understates the variance.

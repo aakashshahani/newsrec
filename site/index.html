@@ -66,9 +66,9 @@
 
   <section class="band" id="why">
     <div class="copy">
-      <h2>Most of the test set is brand new.</h2>
+      <h2>Most of the held-out day is brand new.</h2>
       <p>
-        News goes stale in hours. On the day the models are tested,
+        News goes stale in hours. On the held-out dev day the models are scored on,
         <strong data-cold-items>45.5%</strong> of candidate articles and
         <strong data-cold-users>88.1%</strong> of readers never appeared in the training week.
         A model that learns one vector per article ID has nothing to say about them, so the
@@ -81,9 +81,9 @@
       </p>
     </div>
     <figure class="chart">
-      <svg id="leaderboard" role="img" aria-label="AUC by model on all 73,152 test impressions"></svg>
+      <svg id="leaderboard" role="img" aria-label="AUC by model on all 73,152 dev impressions"></svg>
       <div class="tip" id="lbtip"></div>
-      <figcaption>AUC on the 73,152 test impressions, MIND's official per-impression scoring; 0.5 is a coin flip. The hybrid is scored on the 90% of readers its blend wasn't tuned on (the two-tower gets 0.6525 on those).</figcaption>
+      <figcaption>AUC on the 73,152 MIND dev (validation) impressions, MIND's official per-impression scoring; 0.5 is a coin flip. The hybrid is scored on the 90% of readers its blend wasn't tuned on (the two-tower gets 0.6525 on those).</figcaption>
     </figure>
   </section>
 
@@ -110,9 +110,9 @@
 
   <section class="band" id="ab">
     <div class="copy">
-      <h2>Ranking better means more clicks.</h2>
+      <h2>A replay of logged clicks.</h2>
       <p>
-        A replayed A/B test splits test readers into two groups by a hash of their ID. Each group's
+        A replayed A/B test splits dev-day readers into two groups by a hash of their ID. Each group's
         model re-ranks the articles those readers were actually shown; a hit means the top
         article is one they really clicked. Popularity's top pick was clicked
         <strong data-ctr-a>10.5%</strong> of the time; the two-tower's
@@ -121,15 +121,15 @@
       <p class="aside" data-ab-note></p>
     </div>
     <figure class="chart">
-      <svg id="abchart" role="img" aria-label="Click-through of the top recommendation, popularity versus two-tower"></svg>
-      <figcaption>Top-recommendation click rate per group, with 95% intervals.</figcaption>
+      <svg id="abchart" role="img" aria-label="Share of impressions whose top pick was a logged click, popularity versus two-tower"></svg>
+      <figcaption>Share of impressions whose top pick was a logged click, per group, with 95% intervals.</figcaption>
     </figure>
   </section>
 
   <section class="pipeline">
     <h2>How it's built</h2>
     <ol class="steps">
-      <li><h3>Data</h3><p>MINDsmall: 156,965 training impressions over six days, 73,152 test impressions on the seventh, 65,238 articles. Downloaded from a mirror and checked against pinned SHA-256 hashes.</p></li>
+      <li><h3>Data</h3><p>MINDsmall: 156,965 training impressions over six days, 73,152 dev (validation) impressions on the seventh; MIND's test labels are hidden, 65,238 articles. Downloaded from a mirror and checked against pinned SHA-256 hashes.</p></li>
       <li><h3>Baselines</h3><p>Popularity, SVD and ALS, with a fallback to popularity for unseen readers and articles, scored with MIND's per-impression AUC, MRR and nDCG.</p></li>
       <li><h3>Two-tower</h3><p>Frozen MiniLM sentence embeddings plus a section embedding through an MLP; an attention pool over the reader's history; trained to pick the clicked article from its own slate.</p></li>
       <li><h3>Also tried</h3><p>A sequential transformer, a blended hybrid, and a LightGBM re-ranker. Each is reported with its real number, and none beat the two-tower by a margin worth its cost.</p></li>

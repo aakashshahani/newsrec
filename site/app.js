@@ -214,7 +214,7 @@ function leaderboard() {
     g.append("rect").attr("x", 0).attr("y", y(i) - rowH / 2).attr("width", w).attr("height", rowH).attr("fill", "transparent")
       .on("mousemove", (event) => {
         const [px, py] = d3.pointer(event, host);
-        tip.html(`<b>${names[r.model]}</b><br>AUC ${r.auc.toFixed(4)}<br>MRR ${r.mrr.toFixed(4)}, nDCG@10 ${r["ndcg@10"].toFixed(4)}<br>catalog coverage ${pct(r.coverage)}`)
+        tip.html(`<b>${names[r.model]}</b><br>AUC ${r.auc.toFixed(4)}<br>MRR ${r.mrr.toFixed(4)}, nDCG@10 ${r["ndcg@10"].toFixed(4)}<br>catalog coverage ${pct(r.coverage)} (spread, not quality)`)
           .style("left", `${Math.min(px + 14, host.clientWidth - 240)}px`).style("top", `${py + 10}px`).style("opacity", 1);
       })
       .on("mouseleave", () => tip.style("opacity", 0));
@@ -264,6 +264,7 @@ function abChart() {
   document.querySelector("[data-ab-note]").textContent =
     `That's +${(r.abs_lift * 100).toFixed(1)} points (95% interval +${(ci[0] * 100).toFixed(1)} to +${(ci[1] * 100).toFixed(1)}, ` +
     `${r.lift_ci95_clustered ? "resampling readers, since one reader's sessions aren't independent" : "treating impressions as independent"}). ` +
+    "Popularity here uses stale training-week counts and is close to random, and these are the same logged clicks the table above uses, so this is not independent evidence. " +
     "It's a replay of logged slates, not a live test, so it can't capture how a new feed would change what people see.";
   const se = (p, n) => Math.sqrt(p * (1 - p) / n);
   const bars = [["Popularity", r.ctr_a, r.n_a, css("--bar")], ["Two-tower", r.ctr_b, r.n_b, css("--accent")]];

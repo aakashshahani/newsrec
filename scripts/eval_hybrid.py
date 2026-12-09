@@ -1,4 +1,4 @@
-"""Build the hybrid (ALS + two-tower + SASRec), tune blend weights, evaluate on dev.
+"""Build the hybrid (popularity + ALS + two-tower + SASRec), tune blend weights, evaluate on dev.
 
 MIND hides its test labels, so tuning has to come out of dev. To keep the reported number
 honest, dev users are split by a hash of their id: blend weights are searched on 10% of

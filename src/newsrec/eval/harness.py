@@ -1,8 +1,9 @@
 """Evaluate a Recommender on MIND dev impressions.
 
 Loops over every dev impression, asks the model to score its candidates, and accumulates
-MIND's official metrics plus catalog coverage (a diversity signal that ranking metrics
-miss). Returns a plain dict so results are easy to log, table-ify, and diff across models.
+MIND's official metrics plus catalog coverage (the share of shown articles that ever reach
+a top-10; it measures spread, not quality, and a random ranker scores high on it).
+Returns a plain dict so results are easy to log, table-ify, and diff across models.
 """
 from __future__ import annotations
 

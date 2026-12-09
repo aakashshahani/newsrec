@@ -8,9 +8,9 @@
 [![Python 3.12](https://img.shields.io/badge/python-3.12-blue.svg)](https://www.python.org)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-**[Try it: newsrec.vercel.app](https://newsrec.vercel.app)**. Click a few headlines and the trained model ranks a real day of Microsoft News for you, in your browser. Its output there is checked against the Python model's.
+**[Try it: newsrec.vercel.app](https://newsrec.vercel.app)**. Click a few headlines and the trained model ranks a real day of Microsoft News for you, in your browser. Its output there was spot-checked against the Python model's on a fixed reading history.
 
-An end-to-end news recommendation system built on the [MIND](https://msnews.github.io/) dataset (Microsoft News, ~50k users, ~65k articles, 156k impression logs). It runs the full lifecycle: data pipeline, offline evaluation, classical baselines, a content-based two-tower neural retriever, a sequential transformer, a hybrid, an A/B simulation, and a low-latency serving API with a FAISS index and a Streamlit dashboard.
+An end-to-end news recommendation system built on the [MIND](https://msnews.github.io/) dataset (Microsoft News, MINDsmall: about 50k users per split, 65k articles, 157k training and 73k dev impressions). It runs the full lifecycle: data pipeline, offline evaluation, classical baselines, a content-based two-tower neural retriever, a sequential transformer, a hybrid, an A/B simulation, and a low-latency serving API with a FAISS index and a Streamlit dashboard.
 
 News is a deliberate choice, not a convenience. Articles are born and die within hours, so at evaluation time almost half the candidate articles and almost all of the users were never seen in training. That makes cold-start the central problem rather than an afterthought, and it is the reason a classical user-item matrix approach, the kind that wins on MovieLens, quietly falls apart here.
 
@@ -22,7 +22,7 @@ Two ideas run through the whole project. The first is that cold-start is solved 
 
 ## Results
 
-Evaluated on all 73,152 MINDsmall dev impressions with MIND's official ranking metrics.
+Evaluated on all 73,152 MINDsmall dev impressions with MIND's official ranking metrics (the hybrid on 90% of them, see the note). MIND's test labels are hidden, so the dev set is the held-out set here.
 
 | Model | AUC | MRR | nDCG@5 | nDCG@10 | Coverage | p99 latency |
 |-------|-----|-----|--------|---------|----------|-------------|
@@ -31,12 +31,14 @@ Evaluated on all 73,152 MINDsmall dev impressions with MIND's official ranking m
 | ALS (implicit feedback) | 0.5287 | 0.2311 | 0.2379 | 0.3019 | 0.397 | |
 | **Two-tower + content** | **0.6523** | **0.3080** | **0.3358** | **0.4004** | **0.571** | **1.2 ms** |
 | SASRec (sequential) | 0.5533 | 0.2416 | 0.2572 | 0.3219 | 0.413 | |
-| Hybrid (blend)* | 0.6474 | 0.3063 | 0.3331 | 0.3962 | 0.484 | |
+| Hybrid (blend)* (90% hold-out, 65,744 impr.) | 0.6474 | 0.3063 | 0.3331 | 0.3962 | 0.484* | |
 | Re-ranker (two-stage) | 0.6534 | 0.3109 | 0.3401 | 0.4038 | 0.609 | |
 
-\* The hybrid's blend weights are tuned on 10% of dev users, so it's scored on the other 90% (65,744 impressions), where the two-tower gets 0.6525. The re-ranker ties the two-tower: +0.0010 AUC, 95% interval −0.0001 to +0.0022 when resampling users. Its first version scored 0.6049 because of a label leak, see P6.
+\* The hybrid's blend weights are tuned on 10% of dev users, so it's scored on the other 90% (65,744 impressions), where the two-tower gets 0.6525. Its coverage is over that subset too, so it isn't comparable to the other rows. The re-ranker ties the two-tower: +0.0010 AUC, 95% interval −0.0001 to +0.0022 when resampling users. Its first version scored 0.6049 because of a label leak, see P6.
 
-AUC, MRR, and nDCG are computed per impression and averaged, which is how MIND is scored, so these numbers are comparable to published work rather than a private yardstick. The content two-tower beats the best classical baseline by **+0.124 AUC, about +23% relative**, and nearly doubles catalog coverage, while serving a recommendation in about 1.2 ms at p99.
+Coverage is the share of the articles shown on the dev day that reach at least one top-10. It is not a diversity or quality measure, and higher is not better by itself: a random ranker scores about 0.66 (measured on dev), more than any model here. AUC skips slates where every candidate was clicked, since AUC is undefined there; MRR and nDCG use every impression.
+
+AUC, MRR, and nDCG are computed per impression and averaged, which is how MIND is scored, so these numbers are comparable to published work rather than a private yardstick. The content two-tower beats the best classical baseline by **+0.124 AUC, about +23% relative**, and raises catalog coverage from 40% to 57% (ALS 0.397, two-tower 0.571), while serving a recommendation in about 1.2 ms at p99.
 
 <p align="center">
   <img src="assets/model_comparison.png" alt="Two-tower AUC clears the ID-based baselines" width="70%">
@@ -50,7 +52,7 @@ The three baselines sit within 0.004 AUC of each other. That is the finding, not
 
 ## Try it
 
-The quickest way is the [site](https://newsrec.vercel.app): it ships the two-tower's item vectors for the 5,369 articles shown on the test day and its user encoder, and runs the same math as the service in JavaScript. It also carries the results below, drawn from the saved artifacts.
+The quickest way is the [site](https://newsrec.vercel.app): it ships the two-tower's item vectors for the 5,369 articles shown on the dev day (MIND's held-out validation day) and its user encoder, and runs the same math as the service in JavaScript. It also carries the results below, drawn from the saved artifacts.
 
 The full pipeline needs the MIND data, but training produces a small numpy serving bundle and a FAISS index, so the API runs on those artifacts alone with no torch and no dataset reload:
 
@@ -110,11 +112,14 @@ newsrec/
   config.yaml                 one source of truth for paths, models, serving
   src/newsrec/
     data/       download.py, loader.py, eda.py       P0  fetch, parse, cold-start EDA
+    config.py                                        config.yaml loader
     eval/       metrics.py, harness.py, results.py   P1  AUC/MRR/nDCG, eval loop, board
                 grouped.py                           P6  flat-layout scoring, user-clustered CIs
-    models/     interactions.py, popularity.py,      P1  user-item matrix + baselines
+    models/     base.py                              P1  the Recommender interface
+                interactions.py, popularity.py,      P1  user-item matrix + baselines
                 mf.py                                P1  SVD, ALS with cold-start fallback
                 two_tower.py                         P2  content retriever (the winner)
+                two_tower_scorer.py                  P2  torch-free scorer the API loads
                 sasrec.py                            P3  content-based sequential transformer
                 hybrid.py                            P4  score blend
                 reranker.py                          P6  LightGBM two-stage re-ranker
@@ -144,7 +149,7 @@ The first two numbers are the entire argument for this project. Any model keyed 
 
 ### P1. Baselines and the evaluation harness
 
-MIND is an impression-ranking task: each impression is a slate of candidates with binary click labels, and a model scores each candidate. The harness computes AUC, MRR, and nDCG@k per impression and averages them, plus catalog coverage as a diversity check that ranking metrics miss. Three baselines run through it: popularity (a genuinely strong prior on news), SVD, and ALS on the implicit user-item matrix. SVD and ALS carry a principled fallback, so a cold user or item degrades to popularity rather than crashing, and the scores are combined on a common per-impression z-scored scale. They land within 0.004 AUC of popularity, which quantifies the cold-start ceiling instead of hiding it.
+MIND is an impression-ranking task: each impression is a slate of candidates with binary click labels, and a model scores each candidate. The harness computes AUC, MRR, and nDCG@k per impression and averages them, plus catalog coverage (the share of shown articles that ever reach a top-10; it says how spread out the picks are, not whether they are good). Three baselines run through it: popularity (usually a strong prior on news, but here the counts come from the training week, so they are stale on the dev day), SVD, and ALS on the implicit user-item matrix. SVD and ALS carry a principled fallback, so a cold user or item degrades to popularity rather than crashing, and the scores are combined on a common per-impression z-scored scale. They land within 0.004 AUC of popularity, which quantifies the cold-start ceiling instead of hiding it.
 
 ### P2. Content features and the two-tower retriever
 
@@ -152,17 +157,17 @@ Every article is embedded once with a sentence-transformer (title + abstract) ov
 
 ### P3. The sequential model (content-based SASRec)
 
-A causal transformer runs over the content vectors of a user's click sequence and predicts the next article. Feeding it content rather than item-id embeddings keeps it cold-start robust, unlike textbook SASRec. It reaches AUC 0.553, above every classical baseline but below the two-tower. The reason is objective mismatch: it trains on next-item prediction against random negatives, which is easier and less aligned with the impression-ranking eval than the two-tower's in-slate negatives. Sequence order helps, but not enough to overcome that here.
+A causal transformer runs over the content vectors of a user's click sequence and predicts the next article. Feeding it content rather than item-id embeddings keeps it cold-start robust, unlike textbook SASRec. It reaches AUC 0.553, above every classical baseline but below the two-tower. The likely reason is objective mismatch, though I haven't tested it by retraining with in-slate negatives: it trains on next-item prediction against random negatives, which is easier and less aligned with the impression-ranking eval than the two-tower's in-slate negatives. Sequence order helps, but not enough to overcome that here.
 
 ### P4. Hybrid and A/B simulation
 
-The hybrid z-scores each component per impression and takes a weighted sum. MIND hides its test labels, so the weights have to be tuned on dev; so the weights are never scored on the users they were tuned on, dev users are split by a hash of their id, the weights are chosen on 10% of them, and the hybrid is scored on the other 90%. It reaches AUC 0.647 there, against 0.653 for the two-tower on the same impressions, so it does not beat the two-tower alone: on cold-start news the content signal is so dominant that blending in weaker collaborative and sequential scores adds noise, not lift. So the shipped model is the two-tower on its own. The A/B module then asks whether the offline win shows up as click-through. It randomizes users into arms, replays click@1 on the logged slates, and reports significance properly.
+The hybrid z-scores each component per impression and takes a weighted sum. MIND hides its test labels, so the weights have to be tuned on dev; so the weights are never scored on the users they were tuned on, dev users are split by a hash of their id, the weights are chosen on 10% of them, and the hybrid is scored on the other 90%. It reaches AUC 0.647 there, against 0.653 for the two-tower on the same impressions, so it does not beat the two-tower alone, likely because on cold-start news the content signal is so dominant that blending in weaker collaborative and sequential scores adds noise, not lift. So the shipped model is the two-tower on its own. The A/B module then replays the logged slates. It splits users into two halves by a hash of their id, re-ranks each impression's shown candidates with that half's model, and scores click@1: whether the top-ranked candidate is one the user actually clicked.
 
 <p align="center">
-  <img src="assets/ab_ctr.png" alt="A/B replay: two-tower lifts click-through 80% over popularity" width="52%">
+  <img src="assets/ab_ctr.png" alt="Offline replay: the two-tower's top pick is a logged click in 18.8% of impressions, popularity's in 10.5%" width="52%">
 </p>
 
-Two-tower lifts simulated CTR from **10.5% to 18.8%, a +80% relative lift** (absolute +8.4 points, 95% CI [+7.9, +8.9], z = 32.1, p ≈ 1e-225). Users are the randomization unit, so the module also resamples at the user level (delta method): the 95% interval is +7.9 to +8.9 points, barely wider, because the average test user has about 1.5 impressions. Only **274 impressions per arm** would be needed to detect this at 80% power. It's a replay of logged slates, so it can't capture how a new ranking would change what people see next, but the offline ranking win translates into a large, unambiguous CTR win.
+In an offline replay of logged slates, the two-tower's top-1 pick is a logged click in **18.8%** of impressions versus **10.5%** for the popularity ranker (+8.4 points, 95% CI +7.9 to +8.9). The two halves are different users (25,064 vs 24,936), not the same impressions scored twice. Users are the randomization unit, so the interval comes from a user-level (delta method) variance; it is barely wider than the impression-level one because the average dev user has about 1.5 impressions. The control is weak: popularity here uses stale training-week counts and is close to random on this data. And these are the same logged clicks the offline metrics use, so this is the same evidence as the ranking table, not an independent CTR measurement. A replay also can't capture how a new ranking would change what people see next.
 
 ### P5. Serving
 
@@ -172,7 +177,7 @@ The serving path is deliberately decoupled from training. It loads only the nump
 
 Production feeds retrieve candidates and then re-rank them with a heavier, feature-rich model. This builds that second stage: a LightGBM LambdaRank model over the two-tower retrieval score plus what the content tower can't express, how popular and how fresh an article is and how well its category fits the reader.
 
-The first version scored AUC 0.605, well below the two-tower alone. A control (a re-ranker on the retrieval score only) reproduced the two-tower, so the drop came from the extra features, and I explained it as stale popularity: counts from the training week mislead on the test day. That was wrong. Popularity and age were computed once over the whole training log, so every training row's click count included the very click it was learning to predict. In training, "popular" partly meant "clicked here."
+The first version scored AUC 0.605, well below the two-tower alone. A control (a re-ranker on the retrieval score only) reproduced the two-tower, so the drop came from the extra features, and I explained it as stale popularity: counts from the training week mislead on the dev day. That was wrong. Popularity and age were computed once over the whole training log, so every training row's click count included the very click it was learning to predict. In training, "popular" partly meant "clicked here."
 
 The fix is point-in-time features: every count uses only impressions strictly before the one being scored, and age is measured at that impression's time, with tests that a row never sees its own click. Retraining the same model with nothing else changed (`scripts/reranker_ablation.py`):
 
@@ -180,10 +185,10 @@ The fix is point-in-time features: every count uses only impressions strictly be
 |----------|-----|------------------------------------|
 | Leaky (original) | 0.6049 | −0.0474 [−0.0497, −0.0451] |
 | Point-in-time, counts frozen at the end of training | **0.6534** | +0.0010 [−0.0001, +0.0022] |
-| Point-in-time, live counts including earlier test-day clicks | 0.6509 | −0.0015 [−0.0025, −0.0004] |
+| Point-in-time, live counts including earlier dev-day clicks | 0.6509 | −0.0015 [−0.0025, −0.0004] |
 | Retrieval score only (control) | 0.6521 | −0.0002 [−0.0006, +0.0002] |
 
-The whole regression was the leak. Fixed, the re-ranker ties the two-tower on AUC and edges it on MRR, nDCG and catalog coverage (61% vs 57%). A tie doesn't pay for a second model, a feature pipeline and another training job, so the two-tower still ships alone. Lesson: a control shows *where* a regression is, not *why*, and I stopped one step early.
+The whole regression was the leak. Fixed, the re-ranker ties the two-tower on AUC. It is slightly higher on MRR and nDCG, but I didn't compute intervals for those, so I treat that as a tie too; it also reaches more of the catalog (61% vs 57%), which isn't a quality win on its own. Two caveats on the 0.6534 row: it is the better of the two point-in-time variants on dev, so it is mildly optimistic, and training rows see counts that start near zero on day one while dev rows see full-week totals. A tie doesn't pay for a second model, a feature pipeline and another training job, so the two-tower still ships alone. Lesson: a control shows *where* a regression is, not *why*, and I stopped one step early.
 
 ## Running it
 
@@ -217,11 +222,11 @@ streamlit run src/newsrec/dashboard/app.py                  # dashboard on :8501
 docker compose up --build                                    # both in containers
 ```
 
-`/recommend` returns ranked articles with reasons, `/health` reports what is loaded, and `/metrics` exposes live latency percentiles and cache stats.
+`/recommend` returns ranked articles with reasons, `/health` reports what is loaded, and `/metrics` exposes live latency percentiles and cache stats. The API has no auth or rate limiting; it's a demo, not a public service.
 
 ## Serving latency
 
-Measured inside the service, one request at a time (the number that matters for a feed budget), over 3,000 distinct users with the cache off: **p50 0.35 ms, p95 0.60 ms, p99 1.2 ms**. HTTP and JSON add their own overhead on top. This is candidate generation done the production way, pooling a query vector and retrieving from an approximate-nearest-neighbor index, rather than scoring the whole catalog per request. HNSW is approximate: at the configured `ef_search` of 64 it returns 97.3% of the exact top 10 for the same users (the benchmark measures this too), and raising it to 128 reaches about 98%. That knob is set in `config.yaml` and applied when the index loads. To be fair to the alternative, an exact scan of all 65k vectors takes about 0.7 ms in numpy at this size; the index is there because the same design has to hold at millions of items. Because item vectors are precomputed, the serving process never touches a neural network at request time, which is why the latency is about a millisecond instead of tens.
+Measured inside the service, one request at a time (the number that matters for a feed budget), over 3,000 distinct users with the cache off: **p50 0.35 ms, p95 0.60 ms, p99 1.2 ms**. HTTP and JSON add their own overhead on top. This is candidate generation done the production way, pooling a query vector and retrieving from an approximate-nearest-neighbor index, rather than scoring the whole catalog per request. HNSW is approximate: at the configured `ef_search` of 64 its recall@10 is 97.3%, meaning it returns 97.3% of the exact top 10 for the same users (the benchmark measures this too). That knob is set in `config.yaml` and applied when the index loads. At this size an exact scan of all 65k vectors would also be fast; the index is there because the same design has to hold at millions of items. Because item vectors are precomputed, the serving process never touches a neural network at request time, which is why the latency is about a millisecond instead of tens.
 
 ## Scaling and next steps
 
@@ -255,3 +260,5 @@ The same problem appears wherever items are new and change quickly: short-video 
 ## License
 
 [MIT](LICENSE)
+
+Data: MIND (Microsoft Research License), not covered by this repo's MIT license.

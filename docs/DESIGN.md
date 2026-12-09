@@ -29,9 +29,10 @@ candidates and clicked some. So the metrics are computed per impression and aver
 - **AUC** per impression: can the model separate clicked from non-clicked in this slate.
 - **MRR**: how high is the first real click ranked.
 - **nDCG@5 / nDCG@10**: graded ranking quality at the top, where users actually look.
-- **Coverage**: fraction of the catalog that ever reaches a top-10, a diversity check that
-  ranking metrics miss. A model can score well while recommending the same 50 articles to
-  everyone, and coverage is how you catch that.
+- **Coverage**: fraction of the articles shown on the dev day that ever reach a top-10. It
+  catches a model that recommends the same 50 articles to everyone, but it is not a
+  diversity or quality measure: higher is not better by itself, and a random ranker scores
+  about 0.66, more than any model here.
 
 These are the official MIND leaderboard metrics, so the numbers here are comparable to
 published work rather than a private yardstick. RMSE, the reflex metric for rating
@@ -68,7 +69,7 @@ Two consequences fall out of that one decision:
 1. **Cold-start is solved by construction.** The 45% of dev articles that were never seen in
    training are scored exactly like any other, because the tower only ever needed their text.
 2. **The item vectors are static and precomputable.** That is what makes the FAISS index and
-   the sub-millisecond serving path possible (section 6).
+   the roughly one-millisecond serving path possible (section 6).
 
 Training uses in-impression negatives: for each clicked article, sample a few non-clicked
 articles from the same slate and train the click to win a softmax. This matches how the data
@@ -92,11 +93,10 @@ average taste.
 
 The honest result: content-SASRec (AUC 0.553) clears the classical baselines but lands well
 below the two-tower (0.652), and the tuned hybrid (0.647) does not beat the two-tower either.
-Two reasons, both worth saying out loud in an interview rather than papering over. First,
-objective mismatch: SASRec trains on next-item prediction against random catalog negatives,
+Two likely reasons, neither tested by a retraining run yet. First, objective mismatch: SASRec trains on next-item prediction against random catalog negatives,
 which is easier and less aligned with the impression-ranking eval than the two-tower's
-in-slate negatives. Second, dominance: on cold-start news the content signal is so strong
-that blending weaker collaborative and sequential scores mostly injects noise. So the model
+in-slate negatives. Second, dominance: on cold-start news the content signal is probably so
+strong that blending weaker collaborative and sequential scores mostly injects noise. So the model
 that actually ships is the two-tower on its own. Building the sequential model and the hybrid
 was still worth it, because "we tried it, measured it, and it did not help" is a real result,
 and knowing when not to ship added complexity is the more senior instinct.
@@ -108,12 +108,12 @@ The serving path is deliberately decoupled from training:
 - Training produces a **numpy bundle** (item vectors + the user-encoder attention weights) and
   a **FAISS HNSW index** over the item vectors.
 - The API and dashboard load only that bundle. They do **not** import torch or
-  sentence-transformers. The serving Docker image is correspondingly small.
+  sentence-transformers, so the serving Docker image has no torch.
 
 A request does three cheap things: pool the history into a query vector (a few small matmuls),
 ask FAISS HNSW for the top candidates by inner product, and drop already-seen articles. HNSW
-gives near-exact nearest neighbors in well under a millisecond, which is what keeps p99 in
-budget. An LRU cache short-circuits repeat histories. This is candidate generation, the same
+gives near-exact nearest neighbors (recall@10 97.3% at ef_search 64), and the whole request
+takes about a millisecond at p99, which keeps it in budget. An LRU cache short-circuits repeat histories. This is candidate generation, the same
 shape of system a real feed runs, just at laptop scale.
 
 Tradeoff: HNSW is approximate. At this catalog size it is effectively exact, but at hundreds
@@ -123,7 +123,10 @@ is the standard production pattern and where this design would grow next.
 
 ## 7. A/B simulation and its pitfalls
 
-The A/B module replays logged impressions to estimate click-through under two strategies.
+The A/B module replays logged impressions and scores click@1 under two strategies: the share
+of impressions whose top-ranked shown candidate is one the user actually clicked. The control
+arm is popularity from training-week counts, which is close to random on the dev day, so the
+lift is the same evidence as the offline ranking metrics, not an independent CTR measurement.
 Choices that matter:
 
 - **Randomize on the user, not the impression.** A user is hashed to one arm so all their
@@ -131,16 +134,16 @@ Choices that matter:
   significance.
 - **click@1 via replay.** We only ever re-rank the candidates that were actually shown, so
   the estimate is an honest counterfactual, not a guess about unseen items.
-- **Report significance, not just direction.** A two-proportion z-test, a 95% CI on the lift,
-  and the sample size needed for 80% power. The power number is the difference between "we saw
-  a bump" and "we can act on the bump."
+- **Report significance, not just direction.** A two-proportion z-test and a 95% CI on the
+  lift. The module also computes the sample size for 80% power, but computed from the
+  observed effect it says nothing new, so the CI is the number to read.
 - **Analyze at the unit you randomized.** Impressions from one user are correlated, so the
   impression-level z-test understates the variance. The module also reports a user-clustered
   (delta-method) CI and p-value, which is the one to trust when users see many impressions.
 
 What this offline sim cannot capture, and what I would call out in the interview: novelty and
 primacy effects (a new model gets a temporary bump just for being different), position bias in
-the logged data, network effects, and the fact that offline CTR is a proxy for the metric the
+the logged data, network effects, and the fact that offline click@1 is a proxy for the metric the
 business actually cares about (long-term retention). Offline A/B narrows the field; it does not
 replace an online test.
 
@@ -153,12 +156,12 @@ signals the content tower cannot express (article popularity, freshness, and cat
 The first version scored AUC 0.605, well below the two-tower alone. A control (a re-ranker on
 the retrieval score only) reproduced the two-tower almost exactly (0.6521 vs 0.6523), so the
 drop came from the added features. I explained it as non-stationarity: popularity counted on
-the training week is stale by the test day. That story was plausible and wrong.
+the training week is stale by the held-out dev day. That story was plausible and wrong.
 
 The real cause was label leakage. Popularity and age were computed once over the whole
 training log and attached to every training row, so each row's click count included the very
 click it was learning to predict. In training, "popular" partly meant "clicked here", so the
-ranker learned to trust it far more than it deserved, and on the test day it couldn't be that
+ranker learned to trust it far more than it deserved, and on the dev day it couldn't be that
 good. (Popularity and age take about 37% of the leaky model's splits and 38% of the fixed
 one's: the fix didn't make the ranker use them less, it made them mean the same thing in
 training as at test time.) The fix is point-in-time features: every count uses only impressions strictly
@@ -172,13 +175,14 @@ difference from the two-tower from a bootstrap that resamples users:
 |----------|-----|-----------------|
 | Leaky (original) | 0.6049 | -0.0474 [-0.0497, -0.0451] |
 | Point-in-time, counts frozen at the end of training | 0.6534 | +0.0010 [-0.0001, +0.0022] |
-| Point-in-time, live counts that include earlier test-day clicks | 0.6509 | -0.0015 [-0.0025, -0.0004] |
+| Point-in-time, live counts that include earlier dev-day clicks | 0.6509 | -0.0015 [-0.0025, -0.0004] |
 | Retrieval score only (control) | 0.6521 | -0.0002 [-0.0006, +0.0002] |
 
-So the whole regression was the leak. Fixed, the re-ranker ties the two-tower on AUC, edges it
-on MRR (0.311 vs 0.308) and nDCG@10 (0.404 vs 0.400), and covers more of the catalog (61% vs
-57%). Live counters didn't help: the ranker learned what counts look like after up to six
-days of history, and a few hours into the test day they look different. A tie doesn't justify
+So the whole regression was the leak. Fixed, the re-ranker ties the two-tower on AUC. It is
+slightly higher on MRR (0.311 vs 0.308) and nDCG@10 (0.404 vs 0.400), with no intervals
+computed, so I count those as ties too, and it covers more of the catalog (61% vs 57%), which
+is not a quality win on its own. Live counters didn't help: the ranker learned what counts look like after up to six
+days of history, and a few hours into the dev day they look different. A tie doesn't justify
 a second model, a feature pipeline and a training job, so the two-tower still ships alone.
 
 Two lessons, both worth more than the model. A control experiment tells you *where* a
@@ -195,6 +199,6 @@ would close it.
   expected gain, deferred because it is impractical on CPU).
 - Train the re-ranker on impressions the retriever never trained on, so the retrieval score it
   learns from is as noisy as it will be at serving time.
-- Replace the offline CTR proxy with a proper counterfactual estimator (IPS/doubly robust).
+- Replace the offline click@1 proxy with a proper counterfactual estimator (IPS/doubly robust).
 - Move artifacts to a store with versioning and add a model registry, so the API can roll
   models forward and back.
