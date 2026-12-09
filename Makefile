@@ -1,8 +1,8 @@
 # Reproducible pipeline. On Windows without `make`, just run the `python ...` line from
 # each target directly (see README quickstart).
 
-.PHONY: install install-serve data features baselines two-tower sasrec ab latency \
-        eval-all test api dashboard docker-up clean
+.PHONY: install install-serve data features baselines two-tower sasrec hybrid reranker \
+        ablation ab latency eval-all site figures test lint api dashboard docker-up clean
 
 install:            ## full env (training + serving)
 	pip install -r requirements.txt
@@ -20,22 +20,40 @@ features:           ## build content embeddings
 baselines:          ## popularity / SVD / ALS + eval
 	python scripts/train_baselines.py
 
-two-tower:          ## train two-tower + build FAISS index + eval
+two-tower: features ## train two-tower + build FAISS index + eval
 	python scripts/train_two_tower.py
 
-sasrec:             ## train sequential model + eval
+sasrec: features    ## train sequential model + eval
 	python scripts/train_sasrec.py
 
-ab:                 ## A/B simulation
+hybrid: baselines two-tower sasrec   ## tune the blend on 10% of dev users, score the rest
+	python scripts/eval_hybrid.py
+
+reranker: two-tower ## LightGBM re-ranker over two-tower candidates + eval
+	python scripts/train_reranker.py
+
+ablation: two-tower ## re-ranker feature variants (leaky, frozen, live, score only)
+	python scripts/reranker_ablation.py
+
+ab: two-tower       ## A/B simulation (offline replay)
 	python scripts/run_ab_test.py
 
-latency:            ## serving latency benchmark
+latency: two-tower  ## serving latency benchmark
 	python scripts/benchmark_latency.py
 
-eval-all: baselines two-tower sasrec ab latency   ## everything end to end
+eval-all: baselines two-tower sasrec hybrid reranker ablation ab latency   ## everything end to end
+
+site:               ## export the static demo's data from the artifacts
+	python scripts/export_site_data.py
+
+figures:            ## README charts from the saved results
+	python scripts/make_figures.py
 
 test:
 	python -m pytest -q
+
+lint:
+	ruff check src scripts tests
 
 api:                ## serve the API
 	uvicorn newsrec.serving.api:app --app-dir src --port 8000
@@ -46,5 +64,5 @@ dashboard:          ## serve the Streamlit dashboard
 docker-up:
 	docker compose up --build
 
-clean:
-	rm -rf artifacts/*.npz artifacts/*.faiss artifacts/*.pt artifacts/*.json
+clean:              ## remove trained models and indexes (keeps the results JSON, slow to redo)
+	rm -f artifacts/*.npz artifacts/*.faiss artifacts/*.pt artifacts/reranker.txt
