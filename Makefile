@@ -1,7 +1,7 @@
 # Reproducible pipeline. On Windows without `make`, just run the `python ...` line from
 # each target directly (see README quickstart).
 
-.PHONY: install install-serve data features baselines two-tower sasrec hybrid reranker \
+.PHONY: install install-serve data features baselines two-tower sasrec hybrid reranker seed-study \
         ablation ab latency eval-all site figures test lint api dashboard docker-up clean
 
 install:            ## full env (training + serving)
@@ -25,6 +25,9 @@ two-tower: features ## train two-tower + build FAISS index + eval
 
 sasrec: features    ## train sequential model + eval
 	python scripts/train_sasrec.py
+
+seed-study: features ## training length on a validation day, then five seeds (GPU, about 75 min)
+	python scripts/seed_study.py --device cuda
 
 hybrid: baselines two-tower sasrec   ## tune the blend on 10% of dev users, score the rest
 	python scripts/eval_hybrid.py
