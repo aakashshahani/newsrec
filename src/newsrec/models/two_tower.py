@@ -15,6 +15,7 @@ over that small candidate set (NPA/NRMS-style in-impression negatives).
 """
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import numpy as np
@@ -159,10 +160,19 @@ def train_two_tower(
     behaviors_train,
     cfg: Config | None = None,
     verbose: bool = True,
+    seed: int | None = None,
+    device: str = "cpu",
+    on_epoch: Callable[[int, TwoTowerModel], None] | None = None,
 ) -> TwoTowerModel:
+    """Train and return the model on the CPU, ready to serve.
+
+    ``on_epoch(epoch, model)`` runs after each epoch with the model in eval mode, so a
+    caller can score a validation day without training once per epoch count.
+    """
     cfg = cfg or get_config()
     p = cfg["models"]["two_tower"]
-    torch.manual_seed(cfg.seed)
+    seed = cfg.seed if seed is None else seed
+    torch.manual_seed(seed)
 
     model = TwoTowerModel(
         text_embeddings=feat.embeddings,
@@ -170,12 +180,12 @@ def train_two_tower(
         n_categories=feat.n_categories,
         out_dim=p["embedding_dim"],
         hidden=tuple(cfg["models"]["two_tower"]["hidden"]),
-    )
+    ).to(device)
     samples = _build_samples(behaviors_train, feat, model.pad_idx)
     if verbose:
         print(f"  training samples: {len(samples):,}")
 
-    ds = ImpressionDataset(samples, model.pad_idx, p["max_history"], p["negatives"], cfg.seed)
+    ds = ImpressionDataset(samples, model.pad_idx, p["max_history"], p["negatives"], seed)
     loader = DataLoader(ds, batch_size=p["batch_size"], shuffle=True, drop_last=True)
 
     opt = torch.optim.Adam(model.parameters(), lr=p["lr"])
@@ -183,17 +193,22 @@ def train_two_tower(
     for epoch in range(p["epochs"]):
         total, n = 0.0, 0
         for hist, cand in loader:
+            hist, cand = hist.to(device), cand.to(device)
             opt.zero_grad()
             logits = model(hist, cand)                      # (B, C), col 0 = positive
-            loss = F.cross_entropy(logits, torch.zeros(len(logits), dtype=torch.long))
+            target = torch.zeros(len(logits), dtype=torch.long, device=device)
+            loss = F.cross_entropy(logits, target)
             loss.backward()
             opt.step()
             total += loss.item() * len(logits)
             n += len(logits)
         if verbose:
             print(f"  epoch {epoch + 1}/{p['epochs']}  loss={total / max(n, 1):.4f}")
-    model.eval()
-    return model
+        if on_epoch:
+            model.eval()
+            on_epoch(epoch + 1, model)
+            model.train()
+    return model.eval().cpu()
 
 
 # --------------------------------------------------------------------------- serve
@@ -210,12 +225,12 @@ class TwoTowerRecommender(TwoTowerScorer):
         self.news_ids = feat.news_ids
         self.id_index = feat.id_index
         with torch.no_grad():
-            all_idx = torch.arange(len(feat.news_ids))
-            self.item_vecs = model.encode_items(all_idx).numpy().astype(np.float32)  # (N, d)
+            all_idx = torch.arange(len(feat.news_ids), device=model.cat_of.device)
+            self.item_vecs = model.encode_items(all_idx).cpu().numpy().astype(np.float32)  # (N, d)
             # pull attention params out for a numpy user encoder
-            self._Wp = model.user_attn.proj.weight.detach().numpy()   # (h, d)
-            self._bp = model.user_attn.proj.bias.detach().numpy()     # (h,)
-            self._q = model.user_attn.query.weight.detach().numpy()[0]  # (h,)
+            self._Wp = model.user_attn.proj.weight.detach().cpu().numpy()   # (h, d)
+            self._bp = model.user_attn.proj.bias.detach().cpu().numpy()     # (h,)
+            self._q = model.user_attn.query.weight.detach().cpu().numpy()[0]  # (h,)
 
     # -- serving bundle: numpy-only, no torch needed to load ------------------
 
