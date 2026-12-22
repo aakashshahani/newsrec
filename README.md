@@ -194,7 +194,7 @@ The whole regression was the leak. Fixed, the re-ranker ties the two-tower on AU
 
 ```bash
 python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
+pip install -r requirements.txt     # or requirements-lock.txt for pinned training versions
 
 python scripts/download_data.py      # P0  fetch MINDsmall, parse to Parquet
 python scripts/run_eda.py            # P0  cold-start EDA report
@@ -246,7 +246,7 @@ Planned next, in return order: fine-tune the text encoder end to end on a GPU in
 
 ## Testing and CI
 
-`pytest -q` runs 59 tests in a few seconds with no dataset: the metric definitions (AUC checked against scikit-learn), impression parsing, the download hash check, the baselines' cold-start fallback, the hybrid's z-scoring, the A/B arm assignment and clustered variance, the point-in-time features (a row never sees its own click; frozen and live counts see exactly what they should), the service's cache and seen-article filtering, the API end to end on a real FAISS index built over random vectors, the site's JavaScript model against the Python scorer on the exported weights (needs node), and a check that the README and site don't repeat claims I had to correct.
+`pytest -q` runs 60 tests in a few seconds with no dataset: the metric definitions (AUC checked against scikit-learn), impression parsing, the download hash check, the baselines' cold-start fallback, the hybrid's z-scoring, the A/B arm assignment and clustered variance, the point-in-time features (a row never sees its own click; frozen and live counts see exactly what they should), the service's cache and seen-article filtering, the API end to end on a real FAISS index built over random vectors, the site's JavaScript model against the Python scorer on the exported weights (needs node), and a check that the README and site don't repeat claims I had to correct.
 
 CI runs ruff, the tests and `pip-audit` against pinned requirements, then builds the serving image and checks it starts without torch. The image runs as an unprivileged user, and model files load with `allow_pickle=False`.
 
