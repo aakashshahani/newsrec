@@ -1,0 +1,19 @@
+# The training stack's direct dependencies as installed on the development machine on
+# December 21 2026 (Windows, Python 3.12, CUDA 12.4), for repeating the training runs with the
+# same versions. requirements.txt keeps the ranges. The published results were produced before
+# this file existed, so it is not proof of the exact versions behind them.
+#   pip install -r requirements-lock.txt --extra-index-url https://download.pytorch.org/whl/cu124
+numpy==2.5.3
+pandas==2.3.3
+scipy==1.17.1
+pyarrow==24.0.0
+scikit-learn==1.8.0
+tqdm==4.67.3
+PyYAML==6.0.3
+implicit==0.7.3
+lightgbm==4.6.0
+torch==2.6.0+cu124
+sentence-transformers==5.6.0
+transformers==5.9.0
+faiss-cpu==1.14.3
+statsmodels==0.14.6
