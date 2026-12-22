@@ -77,3 +77,14 @@ def test_padded_ann_results_are_dropped():
     out = svc.recommend([], top_k=10, use_cache=False)
     ids = [i.news_id for i in out.items]
     assert len(ids) == len(set(ids)) == 3
+
+
+def test_a_cache_hit_reports_its_own_time_and_stays_out_of_the_percentiles():
+    svc = _service()
+    key = (("N0",), 2)
+    svc.recommend(["N0"], top_k=2)
+    svc._cache[key].latency_ms = 9_999.0          # as if the first answer had been slow
+    hit = svc.recommend(["N0"], top_k=2)
+    assert hit.served_from_cache and hit.latency_ms < 1_000
+    assert svc._cache[key].latency_ms == 9_999.0  # the stored answer is untouched
+    assert svc.latency_percentiles()["n"] == 1

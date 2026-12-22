@@ -61,6 +61,8 @@ class RecommenderService:
         self._init_runtime_state(int(cfg["serving"]["api"]["cache_size"]))
 
     def _init_runtime_state(self, cache_size: int = 10000) -> None:
+        # Time to compute an answer; cache hits are not in here, or they would flatter the
+        # percentiles.
         self._latencies: deque[float] = deque(maxlen=5000)
         # LRU response cache keyed by (history, top_k). Hand-rolled rather than
         # functools.lru_cache so a response can report whether it was actually a
@@ -123,6 +125,7 @@ class RecommenderService:
         if not use_cache:
             return self._recommend(history_key, top_k, from_cache=False)
         key = (history_key, top_k)
+        t0 = time.perf_counter()
         with self._cache_lock:
             resp = self._cache.get(key)
             if resp is not None:
@@ -130,7 +133,9 @@ class RecommenderService:
                 self._hits += 1
         if resp is not None:
             # a copy flagged as a hit; the cached object itself stays untouched
-            return RecommendResponse(resp.items, resp.latency_ms, resp.cold_start, True)
+            # and with this call's own time, not the time the first answer took to compute
+            latency = (time.perf_counter() - t0) * 1000
+            return RecommendResponse(resp.items, latency, resp.cold_start, True)
         resp = self._recommend(history_key, top_k, from_cache=False)
         with self._cache_lock:
             self._misses += 1
