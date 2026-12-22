@@ -99,3 +99,24 @@ def test_metrics_endpoint(client):
     assert r.status_code == 200
     assert r.json()["latency_ms"]["n"] > 0
     assert r.json()["cache"]["size"] > 0
+
+
+@pytest.mark.parametrize("body", ['{"top_k": NaN}', '{"top_k": 1e999}',
+                                  '{"history": ["\\ud800"]}', "[" * 9999])
+def test_input_json_cannot_repeat_is_refused_not_a_crash(client, body):
+    r = client.post("/recommend", content=body, headers={"Content-Type": "application/json"})
+    assert r.status_code in (400, 422)
+
+
+def test_made_up_ids_do_not_fill_the_cache(client):
+    size = lambda: client.get("/metrics").json()["cache"]["size"]  # noqa: E731
+    client.post("/recommend", json={"history": ["N1"], "top_k": 7})
+    before = size()
+    answers = [client.post("/recommend", json={"history": ["N1", f"fake{i}"], "top_k": 7}).json()
+               for i in range(5)]
+    assert size() == before and all(a["served_from_cache"] for a in answers)
+
+
+def test_someone_who_read_everything_gets_an_empty_list(client):
+    r = client.post("/recommend", json={"history": [f"N{i}" for i in range(N)], "top_k": 100})
+    assert r.status_code == 200 and r.json()["items"] == []

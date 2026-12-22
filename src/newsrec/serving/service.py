@@ -81,7 +81,7 @@ class RecommenderService:
         return self.rec.item_vecs.mean(axis=0)
 
     def _explain(self, art_id: str, history: tuple[str, ...]) -> str:
-        rows = [self.rec.id_index[h] for h in history if h in self.rec.id_index]
+        rows = [self.rec.id_index[h] for h in history]
         a = self.rec.id_index.get(art_id)
         if a is None or not rows:
             return "A broad pick to start with (no reading history yet)"
@@ -97,12 +97,11 @@ class RecommenderService:
         self, history: tuple[str, ...], top_k: int, from_cache: bool
     ) -> RecommendResponse:
         t0 = time.perf_counter()
-        usable = [h for h in history if h in self.rec.id_index]
-        cold = len(usable) == 0
-        query = self._pop_default if cold else self.rec._user_vector(usable)
+        cold = len(history) == 0
+        query = self._pop_default if cold else self.rec._user_vector(list(history))
 
         # over-fetch so we can drop already-seen articles and still fill top_k
-        ids, scores = self.ann.search(query, top_k + len(usable) + 5)
+        ids, scores = self.ann.search(query, top_k + len(history) + 5)
         seen = set(history)
         items: list[Recommendation] = []
         for nid, sc in zip(ids, scores, strict=True):
@@ -121,7 +120,9 @@ class RecommenderService:
     def recommend(
         self, history: list[str], top_k: int = 10, use_cache: bool = True
     ) -> RecommendResponse:
-        history_key = tuple(history)
+        # Ids we don't know change nothing, so they are left out: made-up histories would
+        # otherwise fill the cache with up to 90 KB each.
+        history_key = tuple(h for h in history if h in self.rec.id_index)
         if not use_cache:
             return self._recommend(history_key, top_k, from_cache=False)
         key = (history_key, top_k)

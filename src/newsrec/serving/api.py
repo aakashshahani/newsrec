@@ -12,7 +12,9 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 from typing import Annotated
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, StringConstraints
 
 from newsrec.config import get_config
@@ -30,6 +32,13 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="NewsRec", version="0.1.0", lifespan=lifespan)
+
+
+@app.exception_handler(RequestValidationError)
+async def _invalid_request(request: Request, exc: RequestValidationError) -> JSONResponse:
+    # FastAPI's own answer repeats the input, and crashes on one JSON can't hold (NaN)
+    return JSONResponse(status_code=422, content={"detail": [
+        {"type": e["type"], "loc": e["loc"], "msg": e["msg"]} for e in exc.errors()]})
 
 
 class RecommendRequest(BaseModel):
