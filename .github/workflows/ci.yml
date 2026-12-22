@@ -44,10 +44,12 @@ jobs:
         env:
           NEWSREC_REQUIRE_NODE: "1"
 
+      # CVE-2026-137940 is a crash in Pillow's ImageMath on a crafted image. No fixed release
+      # exists yet and nothing here uses ImageMath. Remove when Pillow > 13.0.0 is out.
       - name: Audit dependencies for known vulnerabilities
         run: |
           pip install pip-audit==2.10.1
-          pip-audit -r requirements-ci.txt -r requirements-serve.txt
+          pip-audit -r requirements-ci.txt -r requirements-serve.txt --ignore-vuln CVE-2026-137940
 
   docker:
     runs-on: ubuntu-latest
