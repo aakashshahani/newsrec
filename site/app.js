@@ -124,7 +124,7 @@ function renderFeed() {
   document.getElementById("timing").textContent = `ranked ${N.toLocaleString()} articles in ${ms.toFixed(1)} ms`;
   document.getElementById("empty").hidden = rows.length > 0;
   document.getElementById("reset").hidden = rows.length === 0;
-  document.getElementById("feed-title").textContent = rows.length ? "Your feed" : "A starting feed";
+  document.getElementById("feed-title").textContent = rows.length ? "Your front page" : "Today's front page";
 
   const readsEl = document.getElementById("reads");
   readsEl.hidden = rows.length < 2;
@@ -150,6 +150,12 @@ renderMenu();
 renderFeed();
 
 // ------------------------------------------------------------------ the numbers
+// Charts are drawn at the width they are shown at, so their text stays readable on a phone.
+const widthOf = (sel, max) => Math.max(280, Math.min(max, document.querySelector(sel).parentElement.clientWidth || max));
+const fresh = (sel, w, h) => { const s = d3.select(sel); s.attr("viewBox", `0 0 ${w} ${h}`).selectAll("*").remove(); return s; };
+// a row's name: left of its mark, or above it where there's no room
+const rowName = (s, stack, m, y, text) => s.append("text").attr("class", "name").attr("x", stack ? m.l - 8 : m.l - 12)
+  .attr("y", stack ? y - 14 : y + 4).attr("text-anchor", stack ? "start" : "end").text(text);
 const eda = results.eda;
 const fill = (sel, text) => { for (const el of document.querySelectorAll(sel)) el.textContent = text; };
 fill("[data-articles]", results.catalog.articles.toLocaleString());
@@ -165,11 +171,11 @@ function leaderboard() {
   };
   const rows = Object.values(results.leaderboard).filter((r) => names[r.model])
     .sort((a, b) => a.auc - b.auc);
-  const w = 720, rowH = 40, m = { t: 10, r: 60, b: 30, l: 190 };
+  const w = widthOf("#leaderboard", 760), stack = w < 520, rowH = stack ? 50 : 40, m = { t: 10, r: 60, b: 30, l: stack ? 10 : 190 };
   const h = m.t + m.b + rows.length * rowH;
-  const s = d3.select("#leaderboard").attr("viewBox", `0 0 ${w} ${h}`);
+  const s = fresh("#leaderboard", w, h);
   const x = d3.scaleLinear([0.5, 0.67], [m.l, w - m.r]);
-  const y = (i) => m.t + i * rowH + rowH / 2;
+  const y = (i) => m.t + i * rowH + rowH / 2 + (stack ? 6 : 0);
   s.append("g").attr("class", "grid").selectAll("line").data(x.ticks(4)).join("line")
     .attr("x1", x).attr("x2", x).attr("y1", m.t).attr("y2", h - m.b);
   s.append("g").attr("class", "axis").attr("transform", `translate(0,${h - m.b})`)
@@ -180,7 +186,7 @@ function leaderboard() {
     const best = r.model === "two_tower";
     const c = best ? css("--accent") : css("--bar");
     const g = s.append("g");
-    g.append("text").attr("class", "name").attr("x", m.l - 12).attr("y", y(i) + 4).attr("text-anchor", "end").text(names[r.model]);
+    rowName(g, stack, m, y(i), names[r.model]);
     g.append("line").attr("x1", x(0.5)).attr("x2", x(r.auc)).attr("y1", y(i)).attr("y2", y(i))
       .attr("stroke", c).attr("stroke-width", best ? 4 : 3).attr("stroke-linecap", "round");
     g.append("circle").attr("cx", x(r.auc)).attr("cy", y(i)).attr("r", 7).attr("fill", c)
@@ -205,13 +211,13 @@ function ablation() {
     ["Point-in-time, live counts", a.live],
     ["Retrieval score only (control)", a.score_only],
   ];
-  const w = 720, rowH = 46, m = { t: 26, r: 120, b: 30, l: 230 };
+  const w = widthOf("#ablation", 760), stack = w < 520, rowH = stack ? 52 : 46, m = { t: 26, r: stack ? 70 : 90, b: 30, l: stack ? 10 : 230 };
   const h = m.t + m.b + rows.length * rowH;
-  const s = d3.select("#ablation").attr("viewBox", `0 0 ${w} ${h}`);
+  const s = fresh("#ablation", w, h);
   const x = d3.scaleLinear([-0.052, 0.006], [m.l, w - m.r]);
-  const y = (i) => m.t + i * rowH + rowH / 2;
+  const y = (i) => m.t + i * rowH + rowH / 2 + (stack ? 6 : 0);
   s.append("g").attr("class", "axis").attr("transform", `translate(0,${h - m.b})`)
-    .call(d3.axisBottom(x).ticks(5).tickFormat(d3.format("+.2f")).tickSize(0).tickPadding(8))
+    .call(d3.axisBottom(x).ticks(stack ? 3 : 5).tickFormat(d3.format("+.2f")).tickSize(0).tickPadding(8))
     .call((g) => g.select(".domain").remove());
   s.append("line").attr("x1", x(0)).attr("x2", x(0)).attr("y1", m.t - 10).attr("y2", h - m.b)
     .attr("stroke", css("--ink-3")).attr("stroke-dasharray", "3 3");
@@ -220,7 +226,7 @@ function ablation() {
     const d = r.auc_minus_two_tower;
     const leak = i === 0;
     const c = leak ? css("--new") : css("--accent");
-    s.append("text").attr("class", "name").attr("x", m.l - 12).attr("y", y(i) + 4).attr("text-anchor", "end").text(name);
+    rowName(s, stack, m, y(i), name);
     s.append("line").attr("x1", x(d.ci95[0])).attr("x2", x(d.ci95[1])).attr("y1", y(i)).attr("y2", y(i))
       .attr("stroke", c).attr("stroke-width", 3).attr("stroke-linecap", "round");
     s.append("circle").attr("cx", x(d.mean)).attr("cy", y(i)).attr("r", 7).attr("fill", c)
@@ -243,8 +249,8 @@ function abChart() {
     "It's a replay of logged slates, not a live test, so it can't capture how a new feed would change what people see.";
   const se = (p, n) => Math.sqrt(p * (1 - p) / n);
   const bars = [["Popularity", r.ctr_a, r.n_a, css("--bar")], ["Two-tower", r.ctr_b, r.n_b, css("--accent")]];
-  const w = 520, h = 260, m = { t: 20, r: 20, b: 34, l: 46 };
-  const s = d3.select("#abchart").attr("viewBox", `0 0 ${w} ${h}`);
+  const w = widthOf("#abchart", 520), h = 260, m = { t: 20, r: 20, b: 34, l: 46 };
+  const s = fresh("#abchart", w, h);
   const x = d3.scaleBand(bars.map((b) => b[0]), [m.l, w - m.r]).padding(0.45);
   const y = d3.scaleLinear([0, 0.22], [h - m.b, m.t]);
   s.append("g").attr("class", "grid").selectAll("line").data(y.ticks(4)).join("line")
@@ -264,3 +270,12 @@ function abChart() {
   }
 }
 abChart();
+
+let lastWidth = window.innerWidth, resizeTimer;
+const redraw = () => { leaderboard(); ablation(); abChart(); };
+window.addEventListener("resize", () => {
+  if (window.innerWidth === lastWidth) return;      // phones fire this when the address bar hides
+  lastWidth = window.innerWidth;
+  clearTimeout(resizeTimer); resizeTimer = setTimeout(redraw, 150);
+});
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", redraw);

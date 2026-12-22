@@ -18,7 +18,7 @@
 <body>
 <header class="bar">
   <a class="mark" href="#top"><span class="logo" aria-hidden="true">N</span>NewsRec</a>
-  <nav>
+  <nav aria-label="On this page">
     <a href="#why">Why it works</a>
     <a href="#reranker">The re-ranker</a>
     <a href="#ab">Clicks</a>
@@ -44,12 +44,12 @@
         <button type="button" class="link" id="reset" hidden>Start over</button>
       </div>
       <div class="chips" role="group" aria-label="Filter by section" id="chips"></div>
-      <ul class="menu" id="menu"></ul>
+      <ul class="menu" id="menu" aria-label="Headlines you can read"></ul>
     </div>
 
     <div class="pane feed-pane">
       <div class="pane-head">
-        <h2 id="feed-title">Your feed</h2>
+        <h2 id="feed-title">Your front page</h2>
         <span class="timing" id="timing"></span>
       </div>
       <div class="reads" id="reads" hidden>
@@ -128,14 +128,14 @@
 
   <section class="pipeline">
     <h2>How it's built</h2>
-    <ol class="steps">
-      <li><h3>Data</h3><p>MINDsmall: 156,965 training impressions over six days, 73,152 dev (validation) impressions on the seventh; MIND's test labels are hidden, 65,238 articles. Downloaded from a mirror and checked against pinned SHA-256 hashes.</p></li>
-      <li><h3>Baselines</h3><p>Popularity, SVD and ALS, with a fallback to popularity for unseen readers and articles, scored with MIND's per-impression AUC, MRR and nDCG.</p></li>
-      <li><h3>Two-tower</h3><p>Frozen MiniLM sentence embeddings plus a section embedding through an MLP; an attention pool over the reader's history; trained to pick the clicked article from its own slate.</p></li>
-      <li><h3>Also tried</h3><p>A sequential transformer, a blended hybrid, and a LightGBM re-ranker. Each is reported with its real number, and none beat the two-tower by a margin worth its cost.</p></li>
-      <li><h3>Serving</h3><p>Item vectors precomputed into a FAISS HNSW index; a request pools the history and searches the index. p99 <span data-p99>1.3</span> ms inside the service, no torch in the image.</p></li>
-      <li><h3>Checked</h3><p>Leakage tests on the ranking features, API tests on a real FAISS index, user-clustered intervals wherever two models are close, CI with linting and a dependency audit.</p></li>
-    </ol>
+    <dl class="notes">
+      <div><dt>Data</dt><dd>MINDsmall: 156,965 training impressions over six days, 73,152 dev (validation) impressions on the seventh; MIND's test labels are hidden, 65,238 articles. Downloaded from a mirror and checked against pinned SHA-256 hashes.</dd></div>
+      <div><dt>Baselines</dt><dd>Popularity, SVD and ALS, with a fallback to popularity for unseen readers and articles, scored with MIND's per-impression AUC, MRR and nDCG.</dd></div>
+      <div><dt>Two-tower</dt><dd>Frozen MiniLM sentence embeddings plus a section embedding through an MLP; an attention pool over the reader's history; trained to pick the clicked article from its own slate.</dd></div>
+      <div><dt>Also tried</dt><dd>A sequential transformer, a blended hybrid, and a LightGBM re-ranker. Each is reported with its real number, and none beat the two-tower by a margin worth its cost.</dd></div>
+      <div><dt>Serving</dt><dd>Item vectors precomputed into a FAISS HNSW index; a request pools the history and searches the index. p99 <span data-p99>1.3</span> ms inside the service, no torch in the image.</dd></div>
+      <div><dt>Checked</dt><dd>Leakage tests on the ranking features, API tests on a real FAISS index, user-clustered intervals wherever two models are close, CI with linting and a dependency audit.</dd></div>
+    </dl>
     <p class="links">
       <a href="https://github.com/aakashshahani/newsrec">Read the code</a>
       <a href="https://msnews.github.io/">About the MIND dataset</a>
