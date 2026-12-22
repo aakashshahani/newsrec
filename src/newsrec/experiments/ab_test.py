@@ -1,6 +1,6 @@
 """A/B simulation comparing two recommendation strategies on logged MIND impressions.
 
-Design choices that matter, and that an interviewer will ask about:
+Design choices that matter:
 
 * Randomization unit is the user, not the impression. A user is assigned to one arm by a
   hash of their id, so all of their impressions get the same strategy. That mirrors a real

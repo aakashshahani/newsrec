@@ -1,12 +1,11 @@
 # Design decisions and tradeoffs
 
 This is the "why" behind NewsRec. The README shows what it does; this explains the choices,
-the things that did not work, and what I would change for real production. It is written to
-be the spine of an interview conversation.
+the things that did not work, and what I would change for real production.
 
 ## 1. Why news, and why this is not another MovieLens SVD
 
-Most recommender portfolio projects are MovieLens plus SVD. That is a solved, static
+The usual recommender example is MovieLens plus SVD. That is a solved, static
 problem: the same movies exist at train and test time, so a model that memorizes a
 user-by-item matrix does fine. It teaches you almost nothing about the hard part of real
 recommendation, which is that the catalog and the audience are always changing.
@@ -141,7 +140,7 @@ Choices that matter:
   impression-level z-test understates the variance. The module also reports a user-clustered
   (delta-method) CI and p-value, which is the one to trust when users see many impressions.
 
-What this offline sim cannot capture, and what I would call out in the interview: novelty and
+What this offline sim cannot capture is worth naming: novelty and
 primacy effects (a new model gets a temporary bump just for being different), position bias in
 the logged data, network effects, and the fact that offline click@1 is a proxy for the metric the
 business actually cares about (long-term retention). Offline A/B narrows the field; it does not
