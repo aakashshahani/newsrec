@@ -75,6 +75,10 @@ articles from the same slate and train the click to win a softmax. This matches 
 was generated (a real slate the user chose within) far better than sampling random negatives
 from the whole catalog.
 
+The training length (5 epochs) was set without a validation day. A later study chose it on
+14 November and got 11 epochs, with a mean dev AUC of 0.6646 over five seeds (sd 0.0031)
+against 0.6523 for the shipped model (`scripts/seed_study.py`).
+
 Why a sentence-transformer instead of training text encoders end to end? On a laptop, a
 frozen MiniLM embedding gives 90% of the quality for 1% of the compute, and it keeps the
 training loop fast enough to iterate. Fine-tuning the text encoder is the obvious next

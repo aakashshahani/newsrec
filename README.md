@@ -38,6 +38,20 @@ Evaluated on all 73,152 MINDsmall dev impressions with MIND's official ranking m
 
 Coverage is the share of the articles shown on the dev day that reach at least one top-10. It is not a diversity or quality measure, and higher is not better by itself: a random ranker scores about 0.66 (measured on dev), more than any model here. AUC skips slates where every candidate was clicked, since AUC is undefined there; MRR and nDCG use every impression.
 
+### How much of 0.652 is luck, and was the training length right?
+
+The leaderboard model was trained once (seed 42) for 5 epochs, a length I had never checked on a separate day. `scripts/seed_study.py` does that, with the steps fixed before the first dev score:
+
+1. Train on the first five days of the training week and score the sixth (14 November) after every epoch, for three seeds. The best mean AUC came at **11 epochs**.
+2. Retrain on the whole week for 11 epochs with five other seeds, and score each model on the dev day once.
+
+| | Dev AUC | nDCG@10 |
+|---|---|---|
+| Leaderboard and live site: 5 epochs, seed 42 | 0.6523 | 0.4004 |
+| 11 epochs, mean of five seeds | **0.6646** (sd 0.0031, range 0.6599 to 0.6679) | **0.4123** (sd 0.0022) |
+
+So the shipped model stopped too early: all five longer runs beat it. The site, the API's saved model and every comparison below still use the 5-epoch model, because they were all measured against it. The spread also says how to read small gaps: two runs that differ only in their seed are typically 0.003 to 0.004 AUC apart, more than the re-ranker's +0.0010. The dev day picked neither the length nor the seeds, but earlier design choices were made looking at it, so these numbers are still a little optimistic. Every score is in `docs/seed_study.json`.
+
 AUC, MRR, and nDCG are computed per impression and averaged, which is how MIND is scored, so these numbers are comparable to published work rather than a private yardstick. The content two-tower beats the best classical baseline by **+0.124 AUC, about +23% relative**, and raises catalog coverage from 40% to 57% (ALS 0.397, two-tower 0.571), while serving a recommendation in about 1.25 ms at p99.
 
 <p align="center">
@@ -202,6 +216,7 @@ python scripts/build_features.py     # P2  sentence-transformer embeddings (one-
 python scripts/train_baselines.py    # P1  popularity / SVD / ALS + eval
 python scripts/train_two_tower.py    # P2  train two-tower, build FAISS index, eval
 python scripts/train_sasrec.py       # P3  train sequential model, eval
+python scripts/seed_study.py --device cuda  # training length and seed spread, about 75 min on a laptop GPU
 python scripts/eval_hybrid.py        # P4  blend + full-dev eval
 python scripts/train_reranker.py     # P6  two-stage LightGBM re-ranker + eval
 python scripts/reranker_ablation.py  # P6  leaky vs point-in-time features, with CIs
@@ -246,12 +261,13 @@ Planned next, in return order: fine-tune the text encoder end to end on a GPU in
 
 ## Testing and CI
 
-`pytest -q` runs 66 tests in a few seconds with no dataset: the metric definitions (AUC checked against scikit-learn), impression parsing, the download hash check, the baselines' cold-start fallback, the hybrid's z-scoring, the A/B arm assignment and clustered variance, the point-in-time features (a row never sees its own click; frozen and live counts see exactly what they should), the service's cache and seen-article filtering, the API end to end on a real FAISS index built over random vectors, the site's JavaScript model against the Python scorer on the exported weights (needs node), and a check that the README and site don't repeat claims I had to correct.
+`pytest -q` runs 70 tests with no dataset (2 need torch and skip in CI): the metric definitions (AUC checked against scikit-learn), impression parsing, the download hash check, the baselines' cold-start fallback, the hybrid's z-scoring, the A/B arm assignment and clustered variance, the point-in-time features (a row never sees its own click; frozen and live counts see exactly what they should), the service's cache and seen-article filtering, the API end to end on a real FAISS index built over random vectors, the site's JavaScript model against the Python scorer on the exported weights (needs node), that a seed repeats exactly and watching each epoch changes nothing, that the saved seed study followed its protocol, and a check that the README and site don't repeat claims I had to correct.
 
 CI runs ruff, the tests and `pip-audit` against pinned requirements, then builds the serving image and checks it starts without torch. The image runs as an unprivileged user, and model files load with `allow_pickle=False`.
 
 ## Things that went wrong
 
+- **The shipped model is under-trained.** I had set 5 epochs without a validation day. Choosing the length on one gives 11, worth about +0.012 AUC on the dev day.
 - **My re-ranker leaked the label, and I explained the result wrongly first.** See P6. The ablation and the tests that guard it are the fix.
 - **The hybrid was tuned on the data it was scored on.** Its weights came from the first 4,000 dev impressions, which were then part of its score. It still lost to the two-tower, so the conclusion held, but the number was optimistic; it's now tuned and scored on disjoint users.
 - **Model files needed pickle to load.** Article ids were saved as object arrays, which made every load `allow_pickle=True`, and that will execute code from a tampered file. They're plain string arrays now.
