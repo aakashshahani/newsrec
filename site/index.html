@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>NewsRec: a news recommender you can try</title>
-<meta name="description" content="Click a few headlines and a two-tower model ranks 5,369 real Microsoft News articles for you, in your browser. Most of them it has never seen before." />
+<meta name="description" content="Click a few headlines and a two-tower model ranks 5,369 real Microsoft News articles for you, in your browser. Almost half of them never appeared in its training data." />
 <meta property="og:title" content="NewsRec: a news recommender you can try" />
 <meta property="og:description" content="A two-tower model that reads articles instead of memorizing them, running in your browser on a real day of Microsoft News." />
 <meta property="og:image" content="og.png" />
@@ -66,7 +66,7 @@
 
   <section class="band" id="why">
     <div class="copy">
-      <h2>Most of the held-out day is brand new.</h2>
+      <h2>Almost half the articles are new, and most readers.</h2>
       <p>
         News goes stale in hours. On the held-out dev day the models are scored on,
         <strong data-cold-items>45.5%</strong> of candidate articles and
@@ -83,7 +83,7 @@
     <figure class="chart">
       <svg id="leaderboard" role="img" aria-label="AUC by model on all 73,152 dev impressions"></svg>
       <div class="tip" id="lbtip"></div>
-      <figcaption>AUC on the 73,152 MIND dev (validation) impressions, MIND's official per-impression scoring; 0.5 is a coin flip. The hybrid is scored on the 90% of readers its blend wasn't tuned on (the two-tower gets 0.6525 on those).</figcaption>
+      <figcaption>AUC on the 73,152 MIND dev (validation) impressions, MIND's official per-impression scoring; 0.5 is a coin flip. The hybrid is scored on the 90% of readers its blend wasn't tuned on (the two-tower gets 0.6674 on those).</figcaption>
     </figure>
   </section>
 
@@ -92,7 +92,7 @@
       <h2>The re-ranker that lost, and the bug that made it lose.</h2>
       <p>
         Real feeds retrieve candidates, then re-rank them with a model that also sees
-        popularity and freshness. Mine scored <strong>0.605</strong>, well below the retriever
+        popularity and freshness. Mine scored <strong>0.05 AUC</strong> below the retriever
         it was supposed to improve. My first explanation was that popularity goes stale.
       </p>
       <p>
@@ -116,7 +116,7 @@
         model re-ranks the articles those readers were actually shown; a hit means the top
         article is one they really clicked. Popularity's top pick was clicked
         <strong data-ctr-a>10.5%</strong> of the time; the two-tower's
-        <strong data-ctr-b>18.8%</strong>.
+        <strong data-ctr-b>19.2%</strong>.
       </p>
       <p class="aside" data-ab-note></p>
     </div>

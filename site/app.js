@@ -174,7 +174,7 @@ function leaderboard() {
   const w = widthOf("#leaderboard", 760), stack = w < 520, rowH = stack ? 50 : 40, m = { t: 10, r: 60, b: 30, l: stack ? 10 : 190 };
   const h = m.t + m.b + rows.length * rowH;
   const s = fresh("#leaderboard", w, h);
-  const x = d3.scaleLinear([0.5, 0.67], [m.l, w - m.r]);
+  const x = d3.scaleLinear([0.5, 0.68], [m.l, w - m.r]);
   const y = (i) => m.t + i * rowH + rowH / 2 + (stack ? 6 : 0);
   s.append("g").attr("class", "grid").selectAll("line").data(x.ticks(4)).join("line")
     .attr("x1", x).attr("x2", x).attr("y1", m.t).attr("y2", h - m.b);
