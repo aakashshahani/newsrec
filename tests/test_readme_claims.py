@@ -1,7 +1,7 @@
 """Guard the write-up against claims the saved numbers don't support.
 
 Each phrase below was once in the README or the site and was wrong or overstated:
-coverage did not "nearly double" (0.397 -> 0.571), coverage is not a diversity measure
+coverage did not "nearly double" (0.397 -> 0.577), coverage is not a diversity measure
 (a random ranker scores higher), the A/B replay is click@1 on logged slates against a
 near-random control, not a CTR win, and the held-out set is MIND's dev set, not its test set.
 """
@@ -38,4 +38,4 @@ def test_no_overstated_claims(path):
 
 def test_readme_states_coverage_numbers():
     text = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert "from 40% to 57%" in text
+    assert "from 40% to 58%" in text

@@ -46,10 +46,10 @@ The point is not one model, it is a ladder where each rung isolates one idea.
 | Popularity | recency/popularity prior, cold-start floor | 0.525 |
 | SVD | latent collaborative structure | 0.528 |
 | ALS | implicit-feedback confidence weighting | 0.529 |
-| Two-tower + content | reads article text, cold-start native | 0.652 |
+| Two-tower + content | reads article text, cold-start native | 0.667 |
 | SASRec (sequential) | order and recency of the click stream | 0.553 |
-| Hybrid | blend of the above | 0.647 |
-| Re-ranker (two-stage) | retrieval score + point-in-time popularity/freshness/context | 0.653 |
+| Hybrid | blend of the above | 0.6605 |
+| Re-ranker (two-stage) | retrieval score + point-in-time popularity/freshness/context | 0.668 |
 
 The baselines sit within 0.004 AUC of each other. That is the finding, not a disappointment:
 with 88% cold users, SVD and ALS have no vector for most people and quietly fall back to
@@ -75,9 +75,10 @@ articles from the same slate and train the click to win a softmax. This matches 
 was generated (a real slate the user chose within) far better than sampling random negatives
 from the whole catalog.
 
-The training length (5 epochs) was set without a validation day. A later study chose it on
-14 November and got 11 epochs, with a mean dev AUC of 0.6646 over five seeds (sd 0.0031)
-against 0.6523 for the shipped model (`scripts/seed_study.py`).
+The training length was first set to 5 epochs without a validation day (dev AUC 0.6523). A later
+study chose it on 14 November and got 11 epochs, with a mean dev AUC of 0.6646 over five seeds
+(sd 0.0031, `scripts/seed_study.py`). The shipped model now trains for 11 epochs on the project's
+usual seed and scores 0.6674.
 
 Why a sentence-transformer instead of training text encoders end to end? On a laptop, a
 frozen MiniLM embedding gives 90% of the quality for 1% of the compute, and it keeps the
@@ -95,7 +96,7 @@ what you want next depends on the arc of the last few things you read, not just 
 average taste.
 
 The honest result: content-SASRec (AUC 0.553) clears the classical baselines but lands well
-below the two-tower (0.652), and the tuned hybrid (0.647) does not beat the two-tower either.
+below the two-tower (0.667), and the tuned hybrid (0.6605) does not beat the two-tower either.
 Two likely reasons, neither tested by a retraining run yet. First, objective mismatch: SASRec trains on next-item prediction against random catalog negatives,
 which is easier and less aligned with the impression-ranking eval than the two-tower's
 in-slate negatives. Second, dominance: on cold-start news the content signal is probably so
@@ -115,11 +116,11 @@ The serving path is deliberately decoupled from training:
 
 A request does three cheap things: pool the history into a query vector (a few small matmuls),
 ask FAISS HNSW for the top candidates by inner product, and drop already-seen articles. HNSW
-gives near-exact nearest neighbors (recall@10 97.3% at ef_search 64), and the whole request
+gives approximate nearest neighbors (recall@10 94.8% at ef_search 64), and the whole request
 takes about a millisecond at p99, which keeps it in budget. An LRU cache short-circuits repeat histories. This is candidate generation, the same
 shape of system a real feed runs, just at laptop scale.
 
-Tradeoff: HNSW is approximate. At this catalog size it is effectively exact, but at hundreds
+Tradeoff: HNSW is approximate. At this catalog size an exact scan would be fast enough too; at hundreds
 of millions of items you tune `efSearch` to trade recall for latency, and you would add a
 heavier re-ranker on top of the retrieved candidates. That two-stage retrieve-then-rank split
 is the standard production pattern and where this design would grow next.
@@ -156,8 +157,8 @@ Production feeds retrieve candidates and then re-rank them with a heavier, featu
 so this adds that second stage: a LightGBM LambdaRank model over the two-tower score plus the
 signals the content tower cannot express (article popularity, freshness, and category fit).
 
-The first version scored AUC 0.605, well below the two-tower alone. A control (a re-ranker on
-the retrieval score only) reproduced the two-tower almost exactly (0.6521 vs 0.6523), so the
+The first version scored about 0.05 AUC below the two-tower alone. A control (a re-ranker on
+the retrieval score only) reproduced the two-tower almost exactly (0.6673 vs 0.6674 with today's model), so the
 drop came from the added features. I explained it as non-stationarity: popularity counted on
 the training week is stale by the held-out dev day. That story was plausible and wrong.
 
@@ -165,7 +166,7 @@ The real cause was label leakage. Popularity and age were computed once over the
 training log and attached to every training row, so each row's click count included the very
 click it was learning to predict. In training, "popular" partly meant "clicked here", so the
 ranker learned to trust it far more than it deserved, and on the dev day it couldn't be that
-good. (Popularity and age take about 37% of the leaky model's splits and 38% of the fixed
+good. (Popularity and age take about 37% of the leaky model's splits and 39% of the fixed
 one's: the fix didn't make the ranker use them less, it made them mean the same thing in
 training as at test time.) The fix is point-in-time features: every count uses only impressions strictly
 before the one being scored, and an article's age is measured at that impression's time
@@ -176,15 +177,15 @@ difference from the two-tower from a bootstrap that resamples users:
 
 | Features | AUC | minus two-tower |
 |----------|-----|-----------------|
-| Leaky (original) | 0.6049 | -0.0474 [-0.0497, -0.0451] |
-| Point-in-time, counts frozen at the end of training | 0.6534 | +0.0010 [-0.0001, +0.0022] |
-| Point-in-time, live counts that include earlier dev-day clicks | 0.6509 | -0.0015 [-0.0025, -0.0004] |
-| Retrieval score only (control) | 0.6521 | -0.0002 [-0.0006, +0.0002] |
+| Leaky (original) | 0.6180 | -0.0494 [-0.0515, -0.0472] |
+| Point-in-time, counts frozen at the end of training | 0.6678 | +0.0005 [-0.0003, +0.0012] |
+| Point-in-time, live counts that include earlier dev-day clicks | 0.6601 | -0.0073 [-0.0083, -0.0063] |
+| Retrieval score only (control) | 0.6673 | -0.0001 [-0.0005, +0.0002] |
 
 So the whole regression was the leak. Fixed, the re-ranker ties the two-tower on AUC. It is
-slightly higher on MRR (0.311 vs 0.308) and nDCG@10 (0.404 vs 0.400), with no intervals
-computed, so I count those as ties too, and it covers more of the catalog (61% vs 57%), which
-is not a quality win on its own. Live counters didn't help: the ranker learned what counts look like after up to six
+slightly higher on MRR (0.318 vs 0.317) and nDCG@10 (0.415 vs 0.413), with no intervals
+computed, so I count those as ties too, and it covers more of the catalog (60% vs 58%), which
+is not a quality win on its own. Live counters did worse: the ranker learned what counts look like after up to six
 days of history, and a few hours into the dev day they look different. A tie doesn't justify
 a second model, a feature pipeline and a training job, so the two-tower still ships alone.
 

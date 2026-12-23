@@ -15,7 +15,7 @@ An end-to-end news recommender on MIND: baselines, a content two-tower with FAIS
 ## Commands
 
 ```bash
-pytest -q                          # 66 tests, no dataset needed
+pytest -q                          # 70 tests, no dataset needed
 ruff check src scripts tests
 docker build -f docker/Dockerfile -t newsrec-api .
 ```

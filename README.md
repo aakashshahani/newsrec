@@ -29,30 +29,31 @@ Evaluated on all 73,152 MINDsmall dev impressions with MIND's official ranking m
 | Popularity | 0.5254 | 0.2285 | 0.2343 | 0.2991 | 0.374 | |
 | SVD (matrix factorization) | 0.5280 | 0.2306 | 0.2371 | 0.3013 | 0.387 | |
 | ALS (implicit feedback) | 0.5287 | 0.2311 | 0.2379 | 0.3019 | 0.397 | |
-| **Two-tower + content** | **0.6523** | **0.3080** | **0.3358** | **0.4004** | **0.571** | **1.25 ms** |
+| **Two-tower + content** | **0.6674** | **0.3165** | **0.3489** | **0.4129** | **0.577** | **1.09 ms** |
 | SASRec (sequential) | 0.5533 | 0.2416 | 0.2572 | 0.3219 | 0.413 | |
-| Hybrid (blend)* (90% hold-out, 65,744 impr.) | 0.6474 | 0.3063 | 0.3331 | 0.3962 | 0.484* | |
-| Re-ranker (two-stage) | 0.6534 | 0.3109 | 0.3401 | 0.4038 | 0.609 | |
+| Hybrid (blend)* (90% hold-out, 65,744 impr.) | 0.6605 | 0.3136 | 0.3440 | 0.4067 | 0.486* | |
+| Re-ranker (two-stage) | 0.6678 | 0.3179 | 0.3512 | 0.4148 | 0.605 | |
 
-\* The hybrid's blend weights are tuned on 10% of dev users, so it's scored on the other 90% (65,744 impressions), where the two-tower gets 0.6525. Its coverage is over that subset too, so it isn't comparable to the other rows. The re-ranker ties the two-tower: +0.0010 AUC, 95% interval −0.0001 to +0.0022 when resampling users. Its first version scored 0.6049 because of a label leak, see P6.
+\* The hybrid's blend weights are tuned on 10% of dev users, so it's scored on the other 90% (65,744 impressions), where the two-tower gets 0.6674. Its coverage is over that subset too, so it isn't comparable to the other rows. The re-ranker ties the two-tower: +0.0005 AUC, 95% interval −0.0003 to +0.0012 when resampling users. With the label leak its first version had, it scores 0.6180, see P6.
 
 Coverage is the share of the articles shown on the dev day that reach at least one top-10. It is not a diversity or quality measure, and higher is not better by itself: a random ranker scores about 0.66 (measured on dev), more than any model here. AUC skips slates where every candidate was clicked, since AUC is undefined there; MRR and nDCG use every impression.
 
-### How much of 0.652 is luck, and was the training length right?
+### How much of 0.667 is luck, and was the training length right?
 
-The leaderboard model was trained once (seed 42) for 5 epochs, a length I had never checked on a separate day. `scripts/seed_study.py` does that, with the steps fixed before the first dev score:
+The first version of this model trained for 5 epochs, a length I had never checked on a separate day. `scripts/seed_study.py` does that, with the steps fixed before the first dev score:
 
 1. Train on the first five days of the training week and score the sixth (14 November) after every epoch, for three seeds. The best mean AUC came at **11 epochs**.
 2. Retrain on the whole week for 11 epochs with five other seeds, and score each model on the dev day once.
 
 | | Dev AUC | nDCG@10 |
 |---|---|---|
-| Leaderboard and live site: 5 epochs, seed 42 | 0.6523 | 0.4004 |
-| 11 epochs, mean of five seeds | **0.6646** (sd 0.0031, range 0.6599 to 0.6679) | **0.4123** (sd 0.0022) |
+| First version: 5 epochs, seed 42 | 0.6523 | 0.4004 |
+| 11 epochs, mean of five seeds | 0.6646 (sd 0.0031, range 0.6599 to 0.6679) | 0.4123 (sd 0.0022) |
+| **Leaderboard and live site: 11 epochs, seed 42** | **0.6674** | **0.4129** |
 
-So the shipped model stopped too early: all five longer runs beat it. The site, the API's saved model and every comparison below still use the 5-epoch model, because they were all measured against it. The spread also says how to read small gaps: two runs that differ only in their seed are typically 0.003 to 0.004 AUC apart, more than the re-ranker's +0.0010. The dev day picked neither the length nor the seeds, but earlier design choices were made looking at it, so these numbers are still a little optimistic. Every score is in `docs/seed_study.json`.
+All five longer runs beat the first version, so I retrained the shipped model for 11 epochs and reran every comparison below against it. Its seed, 42, is the one the project always used, fixed before the run. It landed about one standard deviation above the five-seed mean, so read **0.665** as what this recipe usually gives and 0.667 as what this run gave. The spread also says how to read small gaps: two runs that differ only in their seed are typically 0.003 to 0.004 AUC apart, more than the re-ranker's +0.0005. The dev day picked neither the length nor the seeds, but earlier design choices were made looking at it, so these numbers are still a little optimistic. Every score is in `docs/seed_study.json`.
 
-AUC, MRR, and nDCG are computed per impression and averaged, which is how MIND is scored, so these numbers are comparable to published work rather than a private yardstick. The content two-tower beats the best classical baseline by **+0.124 AUC, about +23% relative**, and raises catalog coverage from 40% to 57% (ALS 0.397, two-tower 0.571), while serving a recommendation in about 1.25 ms at p99.
+AUC, MRR, and nDCG are computed per impression and averaged, which is how MIND is scored, so these numbers are comparable to published work rather than a private yardstick. The content two-tower beats the best classical baseline by **+0.139 AUC, about +26% relative**, and raises catalog coverage from 40% to 58% (ALS 0.397, two-tower 0.577), while serving a recommendation in about 1.1 ms at p99.
 
 <p align="center">
   <img src="assets/model_comparison.png" alt="Two-tower AUC clears the ID-based baselines" width="70%">
@@ -167,7 +168,7 @@ MIND is an impression-ranking task: each impression is a slate of candidates wit
 
 ### P2. Content features and the two-tower retriever
 
-Every article is embedded once with a sentence-transformer (title + abstract) over the union of train and dev news, so cold articles get vectors too. The item tower turns that embedding plus a category embedding into a d-dimensional item vector; the user tower attention-pools the item vectors of the articles a person has read; the score is a dot product. Training uses in-impression negatives: for each clicked article, sample a few non-clicked articles from the same slate and train the click to win a softmax, which matches how the data was generated. Two things fall out of the content design. Cold-start is solved by construction, and item vectors are static, so they precompute into a numpy bundle and a FAISS index for serving. The result is AUC 0.652, a wide margin over the baselines.
+Every article is embedded once with a sentence-transformer (title + abstract) over the union of train and dev news, so cold articles get vectors too. The item tower turns that embedding plus a category embedding into a d-dimensional item vector; the user tower attention-pools the item vectors of the articles a person has read; the score is a dot product. Training uses in-impression negatives: for each clicked article, sample a few non-clicked articles from the same slate and train the click to win a softmax, which matches how the data was generated. Two things fall out of the content design. Cold-start is solved by construction, and item vectors are static, so they precompute into a numpy bundle and a FAISS index for serving. The result is AUC 0.667, a wide margin over the baselines.
 
 ### P3. The sequential model (content-based SASRec)
 
@@ -175,13 +176,13 @@ A causal transformer runs over the content vectors of a user's click sequence an
 
 ### P4. Hybrid and A/B simulation
 
-The hybrid z-scores each component per impression and takes a weighted sum. MIND hides its test labels, so the weights have to be tuned on dev; so the weights are never scored on the users they were tuned on, dev users are split by a hash of their id, the weights are chosen on 10% of them, and the hybrid is scored on the other 90%. It reaches AUC 0.647 there, against 0.653 for the two-tower on the same impressions, so it does not beat the two-tower alone, likely because on cold-start news the content signal is so dominant that blending in weaker collaborative and sequential scores adds noise, not lift. So the shipped model is the two-tower on its own. The A/B module then replays the logged slates. It splits users into two halves by a hash of their id, re-ranks each impression's shown candidates with that half's model, and scores click@1: whether the top-ranked candidate is one the user actually clicked.
+The hybrid z-scores each component per impression and takes a weighted sum. MIND hides its test labels, so the weights have to be tuned on dev; so the weights are never scored on the users they were tuned on, dev users are split by a hash of their id, the weights are chosen on 10% of them, and the hybrid is scored on the other 90%. It reaches AUC 0.6605 there, against 0.6674 for the two-tower on the same impressions, so it does not beat the two-tower alone, likely because on cold-start news the content signal is so dominant that blending in weaker collaborative and sequential scores adds noise, not lift. So the shipped model is the two-tower on its own. The A/B module then replays the logged slates. It splits users into two halves by a hash of their id, re-ranks each impression's shown candidates with that half's model, and scores click@1: whether the top-ranked candidate is one the user actually clicked.
 
 <p align="center">
-  <img src="assets/ab_ctr.png" alt="Offline replay: the two-tower's top pick is a logged click in 18.8% of impressions, popularity's in 10.5%" width="52%">
+  <img src="assets/ab_ctr.png" alt="Offline replay: the two-tower's top pick is a logged click in 19.2% of impressions, popularity's in 10.5%" width="52%">
 </p>
 
-In an offline replay of logged slates, the two-tower's top-1 pick is a logged click in **18.8%** of impressions versus **10.5%** for the popularity ranker (+8.4 points, 95% CI +7.9 to +8.9). The two halves are different users (25,064 vs 24,936), not the same impressions scored twice. Users are the randomization unit, so the interval comes from a user-level (delta method) variance; it is barely wider than the impression-level one because the average dev user has about 1.5 impressions. The control is weak: popularity here uses stale training-week counts and is close to random on this data. And these are the same logged clicks the offline metrics use, so this is the same evidence as the ranking table, not an independent CTR measurement. A replay also can't capture how a new ranking would change what people see next.
+In an offline replay of logged slates, the two-tower's top-1 pick is a logged click in **19.2%** of impressions versus **10.5%** for the popularity ranker (+8.7 points, 95% CI +8.2 to +9.2). The two halves are different users (25,064 vs 24,936), not the same impressions scored twice. Users are the randomization unit, so the interval comes from a user-level (delta method) variance; it is barely wider than the impression-level one because the average dev user has about 1.5 impressions. The control is weak: popularity here uses stale training-week counts and is close to random on this data. And these are the same logged clicks the offline metrics use, so this is the same evidence as the ranking table, not an independent CTR measurement. A replay also can't capture how a new ranking would change what people see next.
 
 ### P5. Serving
 
@@ -191,18 +192,18 @@ The serving path is deliberately decoupled from training. It loads only the nump
 
 Production feeds retrieve candidates and then re-rank them with a heavier, feature-rich model. This builds that second stage: a LightGBM LambdaRank model over the two-tower retrieval score plus what the content tower can't express, how popular and how fresh an article is and how well its category fits the reader.
 
-The first version scored AUC 0.605, well below the two-tower alone. A control (a re-ranker on the retrieval score only) reproduced the two-tower, so the drop came from the extra features, and I explained it as stale popularity: counts from the training week mislead on the dev day. That was wrong. Popularity and age were computed once over the whole training log, so every training row's click count included the very click it was learning to predict. In training, "popular" partly meant "clicked here."
+The first version scored about 0.05 AUC below the two-tower alone. A control (a re-ranker on the retrieval score only) reproduced the two-tower, so the drop came from the extra features, and I explained it as stale popularity: counts from the training week mislead on the dev day. That was wrong. Popularity and age were computed once over the whole training log, so every training row's click count included the very click it was learning to predict. In training, "popular" partly meant "clicked here."
 
 The fix is point-in-time features: every count uses only impressions strictly before the one being scored, and age is measured at that impression's time, with tests that a row never sees its own click. Retraining the same model with nothing else changed (`scripts/reranker_ablation.py`):
 
 | Features | AUC | minus two-tower, 95% CI over users |
 |----------|-----|------------------------------------|
-| Leaky (original) | 0.6049 | −0.0474 [−0.0497, −0.0451] |
-| Point-in-time, counts frozen at the end of training | **0.6534** | +0.0010 [−0.0001, +0.0022] |
-| Point-in-time, live counts including earlier dev-day clicks | 0.6509 | −0.0015 [−0.0025, −0.0004] |
-| Retrieval score only (control) | 0.6521 | −0.0002 [−0.0006, +0.0002] |
+| Leaky (original) | 0.6180 | −0.0494 [−0.0515, −0.0472] |
+| Point-in-time, counts frozen at the end of training | **0.6678** | +0.0005 [−0.0003, +0.0012] |
+| Point-in-time, live counts including earlier dev-day clicks | 0.6601 | −0.0073 [−0.0083, −0.0063] |
+| Retrieval score only (control) | 0.6673 | −0.0001 [−0.0005, +0.0002] |
 
-The whole regression was the leak. Fixed, the re-ranker ties the two-tower on AUC. It is slightly higher on MRR and nDCG, but I didn't compute intervals for those, so I treat that as a tie too; it also reaches more of the catalog (61% vs 57%), which isn't a quality win on its own. Two caveats on the 0.6534 row: it is the better of the two point-in-time variants on dev, so it is mildly optimistic, and training rows see counts that start near zero on day one while dev rows see full-week totals. A tie doesn't pay for a second model, a feature pipeline and another training job, so the two-tower still ships alone. Lesson: a control shows *where* a regression is, not *why*, and I stopped one step early.
+The whole regression was the leak. Fixed, the re-ranker ties the two-tower on AUC. It is slightly higher on MRR and nDCG, but I didn't compute intervals for those, so I treat that as a tie too; it also reaches more of the catalog (60% vs 58%), which isn't a quality win on its own. Two caveats on the 0.6678 row: it is the better of the two point-in-time variants on dev, so it is mildly optimistic, and training rows see counts that start near zero on day one while dev rows see full-week totals. A tie doesn't pay for a second model, a feature pipeline and another training job, so the two-tower still ships alone. Lesson: a control shows *where* a regression is, not *why*, and I stopped one step early.
 
 ## Running it
 
@@ -241,15 +242,15 @@ docker compose up --build                                    # both in container
 
 ## Serving latency
 
-Measured inside the service, one request at a time (the number that matters for a feed budget), over 3,000 distinct users with the cache off: **p50 0.36 ms, p95 0.61 ms, p99 1.25 ms** (on my laptop, a Ryzen with 16 threads; an earlier run gave 1.21 ms at p99). HTTP and JSON add their own overhead on top. This is candidate generation done the production way, pooling a query vector and retrieving from an approximate-nearest-neighbor index, rather than scoring the whole catalog per request. HNSW is approximate: at the configured `ef_search` of 64 its recall@10 is 97.3%, meaning it returns 97.3% of the exact top 10 for the same users. That knob is set in `config.yaml` and applied when the index loads. The benchmark also sweeps it and times an exact scan, one query at a time:
+Measured inside the service, one request at a time (the number that matters for a feed budget), over 3,000 distinct users with the cache off: **p50 0.36 ms, p95 0.57 ms, p99 1.09 ms** (on my laptop, a Ryzen with 16 threads; the slowest of three runs, the others gave 0.80 and 1.08 ms at p99). HTTP and JSON add their own overhead on top. This is candidate generation done the production way, pooling a query vector and retrieving from an approximate-nearest-neighbor index, rather than scoring the whole catalog per request. HNSW is approximate: at the configured `ef_search` of 64 its recall@10 is 94.8%, meaning it returns 94.8% of the exact top 10 for the same users. The 5-epoch model's index reached 97.3% with the same settings, so the better model is also harder to index; I haven't found out why. That knob is set in `config.yaml` and applied when the index loads. The benchmark also sweeps it and times an exact scan, one query at a time:
 
 | Search | recall@10 | time per query |
 |--------|-----------|----------------|
-| HNSW, ef_search 32 | 96.4% | 0.03 ms |
-| HNSW, ef_search 64 (configured) | 97.3% | 0.05 ms |
-| HNSW, ef_search 128 | 98.0% | 0.09 ms |
-| HNSW, ef_search 256 | 98.7% | 0.18 ms |
-| Exact numpy scan of all 65,238 vectors | 100% | 0.45 ms |
+| HNSW, ef_search 32 | 92.2% | 0.03 ms |
+| HNSW, ef_search 64 (configured) | 94.8% | 0.04 ms |
+| HNSW, ef_search 128 | 96.2% | 0.08 ms |
+| HNSW, ef_search 256 | 96.8% | 0.18 ms |
+| Exact numpy scan of all 65,238 vectors | 100% | 0.43 ms |
 
 `python scripts/benchmark_latency.py` reproduces these in under a minute and writes them, with the machine they ran on, to `artifacts/latency.json`. At this size the exact scan is fast enough too; the index is there because the same design has to hold at millions of items. Because item vectors are precomputed, the serving process never touches a neural network at request time, which is why the latency is about a millisecond instead of tens.
 
@@ -267,7 +268,7 @@ CI runs ruff, the tests and `pip-audit` against pinned requirements, then builds
 
 ## Things that went wrong
 
-- **The shipped model is under-trained.** I had set 5 epochs without a validation day. Choosing the length on one gives 11, worth about +0.012 AUC on the dev day.
+- **The first shipped model was under-trained.** I had set 5 epochs without a validation day. Choosing the length on one gives 11, worth about +0.012 AUC on the dev day on average. The model is retrained and every comparison rerun.
 - **My re-ranker leaked the label, and I explained the result wrongly first.** See P6. The ablation and the tests that guard it are the fix.
 - **The hybrid was tuned on the data it was scored on.** Its weights came from the first 4,000 dev impressions, which were then part of its score. It still lost to the two-tower, so the conclusion held, but the number was optimistic; it's now tuned and scored on disjoint users.
 - **Model files needed pickle to load.** Article ids were saved as object arrays, which made every load `allow_pickle=True`, and that will execute code from a tampered file. They're plain string arrays now.
