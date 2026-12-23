@@ -47,7 +47,7 @@ models:
     hidden: [256, 128]
     lr: 0.001
     batch_size: 1024
-    epochs: 5
+    epochs: 11                    # chosen on a validation day, scripts/seed_study.py
     negatives: 4                  # sampled non-clicked articles from the same impression
     max_history: 50               # most recent clicks the user tower attends over
   sasrec:

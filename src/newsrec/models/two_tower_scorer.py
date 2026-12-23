@@ -42,7 +42,8 @@ class TwoTowerScorer(Recommender):
     def _user_vector(self, history) -> np.ndarray:
         # Pools the whole history even though training saw at most the last
         # max_history (50) clicks. Measured on all dev impressions (19.6% have more
-        # than 50): last-50 scores AUC 0.6518, the full history 0.6523, so the
+        # than 50) with the first, 5-epoch model: last-50 scores AUC 0.6518, the full
+        # history 0.6523, so the
         # attention pool generalizes to longer lists and truncating would only lose.
         rows = [self.id_index[n] for n in history if n in self.id_index]
         if not rows:
