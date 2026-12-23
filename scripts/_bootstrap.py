@@ -9,3 +9,6 @@ from pathlib import Path
 _SRC = Path(__file__).resolve().parents[1] / "src"
 if str(_SRC) not in sys.path:
     sys.path.insert(0, str(_SRC))
+
+# On Windows, reading Parquet crashes Python if torch was loaded before pyarrow.
+import pyarrow.parquet  # noqa: E402, F401

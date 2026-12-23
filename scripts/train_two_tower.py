@@ -23,6 +23,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--limit", type=int, default=None, help="evaluate on first N impressions")
     ap.add_argument("--epochs", type=int, default=None, help="override config epochs")
+    ap.add_argument("--device", default="cpu", help="cuda trains faster on a GPU")
     args = ap.parse_args()
 
     cfg = get_config()
@@ -37,7 +38,7 @@ def main() -> None:
     beh_dev = read_processed(cfg, "behaviors", "dev")
 
     print("\ntraining two-tower...")
-    model = train_two_tower(feat, beh_tr, cfg)
+    model = train_two_tower(feat, beh_tr, cfg, device=args.device)
 
     torch.save(model.state_dict(), cfg.paths.artifacts / "two_tower.pt")
     rec = TwoTowerRecommender(model, feat)
