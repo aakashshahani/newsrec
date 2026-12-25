@@ -67,7 +67,7 @@ The three baselines sit within 0.004 AUC of each other. That is the finding, not
 
 ## Try it
 
-The quickest way is the [site](https://newsrec.vercel.app): it ships the two-tower's item vectors for the 5,369 articles shown on the dev day (MIND's held-out validation day) and its user encoder, and runs the same math as the service in JavaScript. It also carries the results below, drawn from the saved artifacts.
+The quickest way is the [site](https://newsrec.vercel.app): it ships the two-tower's item vectors for 642 of the 5,369 articles shown on the dev day (MIND's held-out validation day; its terms do not allow passing the dataset on, so the site carries a sample) and its user encoder, and runs the same math as the service in JavaScript. It also carries the results below, drawn from the saved artifacts.
 
 The full pipeline needs the MIND data, but training produces a small numpy serving bundle and a FAISS index, so the API runs on those artifacts alone with no torch and no dataset reload:
 

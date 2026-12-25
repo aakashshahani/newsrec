@@ -107,3 +107,12 @@ def test_javascript_breaks_exact_ties_by_id(tmp_path):
     [js] = _run_node(tmp_path, [[]], tmp_path)
     assert js["top"][:2] == ["N2", "N3"]
     assert top_k(vecs @ np.array([1.0, 0.0], dtype=np.float32), 2) == [1, 2]
+
+
+def test_the_site_ships_only_a_sample_of_the_dataset():
+    # MIND's terms allow public demonstrations, not distributing the dataset
+    catalog = json.loads((DATA / "catalog.json").read_text())
+    results = json.loads((DATA / "results.json").read_text())
+    assert len(catalog["ids"]) == len(set(catalog["ids"])) == results["catalog"]["articles"] < 1000
+    assert all(0 <= i < len(catalog["ids"]) for i in catalog["menu"])
+    assert (DATA / "vectors.bin").stat().st_size == len(catalog["ids"]) * 64 * 4
