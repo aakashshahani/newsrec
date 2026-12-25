@@ -299,7 +299,8 @@
   }
  },
  "catalog": {
-  "articles": 5369,
-  "cold_share": 0.455
+  "articles": 642,
+  "day": 5369,
+  "cold_share": 0.447
  }
 }

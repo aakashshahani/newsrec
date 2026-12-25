@@ -1,9 +1,10 @@
 """Export what the static site needs to run the real two-tower in the browser.
 
-The site recommends from the 5,369 articles MIND's dev day (15 Nov 2019) actually showed
-readers, 45.5% of them never seen in training. It needs their item vectors, the user
-tower's attention weights, titles and categories, and the offline results. Everything
-comes from the trained artifacts; nothing is retyped.
+The site recommends from a sample of the 5,369 articles MIND's dev day (15 Nov 2019)
+actually showed readers: MIND's terms allow public demonstrations but not passing the
+dataset on, so only a small part of it leaves this machine. It needs their item vectors,
+the user tower's attention weights, titles and categories, and the offline results.
+Everything comes from the trained artifacts; nothing is retyped.
 
 Also writes check.json: the Python scorer's top 10 for a fixed reading history, so the
 browser's implementation can be checked against it.
@@ -27,6 +28,7 @@ MENU_CATEGORIES = [
     "health", "autos", "weather", "entertainment", "music", "movies",
 ]
 PER_CATEGORY = 4
+SAMPLE = 600  # drawn at random (fixed seed) from the day's articles, besides the menu
 
 
 def main(out_dir: str = "site/data") -> None:
@@ -46,8 +48,6 @@ def main(out_dir: str = "site/data") -> None:
     pool = sorted({n for slate in dev["impression_news"] for n in slate})
     seen_in_train = {n for slate in tr["impression_news"] for n in slate}
     seen_in_train |= {n for h in tr["history"] for n in h}
-    rows = np.array([scorer.id_index[n] for n in pool])
-    vecs = scorer.item_vecs[rows].astype("<f4")
 
     ex = dev[["impression_news", "impression_labels"]].explode(
         ["impression_news", "impression_labels"]
@@ -55,12 +55,17 @@ def main(out_dir: str = "site/data") -> None:
     clicks = ex[ex["impression_labels"].astype(int) == 1].groupby("impression_news").size()
 
     # the headline menu: each category's most-clicked articles that day
-    pos = {n: i for i, n in enumerate(pool)}
     by_clicks = clicks.sort_values(ascending=False).index
-    menu = []
+    menu_ids = []
     for cat in MENU_CATEGORIES:
-        ids = [n for n in by_clicks if news.at[n, "category"] == cat]
-        menu += [pos[n] for n in ids[:PER_CATEGORY]]
+        menu_ids += [n for n in by_clicks if news.at[n, "category"] == cat][:PER_CATEGORY]
+
+    day = len(pool)
+    drawn = np.random.default_rng(0).choice(day, min(SAMPLE, day), replace=False)
+    pool = sorted({pool[i] for i in drawn} | set(menu_ids))
+    pos = {n: i for i, n in enumerate(pool)}
+    menu = [pos[n] for n in menu_ids]
+    vecs = scorer.item_vecs[[scorer.id_index[n] for n in pool]].astype("<f4")
 
     catalog = {
         "ids": pool,
@@ -92,7 +97,8 @@ def main(out_dir: str = "site/data") -> None:
         "ab": load("ab_results.json"),
         "eda": load("eda_report.json"),
         "latency": load("latency.json"),
-        "catalog": {"articles": len(pool), "cold_share": round(float(np.mean(catalog["cold"])), 3)},
+        "catalog": {"articles": len(pool), "day": day,
+                    "cold_share": round(float(np.mean(catalog["cold"])), 3)},
     }
     (out / "results.json").write_text(json.dumps(results, indent=1))
 
@@ -104,7 +110,7 @@ def main(out_dir: str = "site/data") -> None:
     check = {"history": history, "top10": [pool[i] for i in order],
              "scores": [round(float(scores[i]), 5) for i in order]}
     (out / "check.json").write_text(json.dumps(check, indent=1))
-    print(f"{len(pool):,} articles ({results['catalog']['cold_share']:.1%} cold), "
+    print(f"{len(pool):,} of {day:,} articles ({results['catalog']['cold_share']:.1%} cold), "
           f"{len(menu)} menu headlines, vectors {vecs.nbytes / 1e6:.1f} MB -> {out}")
 
 
